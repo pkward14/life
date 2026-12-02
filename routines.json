@@ -1,0 +1,213 @@
+{
+ "version": 1,
+ "routines": [
+  {
+   "id": "mysore-beginner",
+   "name": "Mysore, beginner",
+   "blurb": "Beginner Ashtanga, about 35 minutes: sun salutations, standing poses, a short seated series and the closing.",
+   "minutes": 35,
+   "breathSeconds": 5,
+   "items": [
+    {
+     "group": "Opening",
+     "pose": "samasthiti",
+     "breaths": 5
+    },
+    {
+     "group": "Opening",
+     "pose": "sun-a",
+     "rounds": 3
+    },
+    {
+     "group": "Opening",
+     "pose": "sun-b",
+     "rounds": 2
+    },
+    {
+     "group": "Standing",
+     "pose": "padangusthasana",
+     "breaths": 5
+    },
+    {
+     "group": "Standing",
+     "pose": "padahastasana",
+     "breaths": 5
+    },
+    {
+     "group": "Standing",
+     "pose": "trikonasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Standing",
+     "pose": "parivrtta-trikonasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Standing",
+     "pose": "parsvakonasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Standing",
+     "pose": "prasarita",
+     "breaths": 5
+    },
+    {
+     "group": "Standing",
+     "pose": "parsvottanasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Seated",
+     "pose": "dandasana",
+     "breaths": 5
+    },
+    {
+     "group": "Seated",
+     "pose": "paschimottanasana",
+     "breaths": 5
+    },
+    {
+     "group": "Seated",
+     "pose": "purvottanasana",
+     "breaths": 5
+    },
+    {
+     "group": "Seated",
+     "pose": "janu-sirsasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Seated",
+     "pose": "marichyasana",
+     "breaths": 5,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Seated",
+     "pose": "navasana",
+     "breaths": 5,
+     "rounds": 3
+    },
+    {
+     "group": "Closing",
+     "pose": "bridge",
+     "breaths": 5,
+     "rounds": 2
+    },
+    {
+     "group": "Closing",
+     "pose": "paschimottanasana",
+     "breaths": 10,
+     "setup": "Sit up and fold forward again, ten breaths, to calm the back after the bridges.",
+     "checks": [
+      {
+       "msg": "Folding forward",
+       "cue": "Soften into the fold.",
+       "rules": [
+        {
+         "metric": "fold",
+         "lt": 80
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "group": "Closing",
+     "pose": "viparita-karani",
+     "breaths": 10
+    },
+    {
+     "group": "Closing",
+     "pose": "sukhasana",
+     "breaths": 10
+    },
+    {
+     "group": "Closing",
+     "pose": "savasana",
+     "seconds": 180
+    }
+   ]
+  },
+  {
+   "id": "back-mobility",
+   "name": "Back mobility",
+   "blurb": "Gentle back and hip mobility, about 20 minutes. Built around your weak lower back: no extension over a cushion.",
+   "minutes": 20,
+   "items": [
+    {
+     "group": "Floor",
+     "pose": "cat-cow",
+     "reps": 10,
+     "rounds": 2
+    },
+    {
+     "group": "Floor",
+     "pose": "child-side-reach",
+     "seconds": 45,
+     "rounds": 2,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Floor",
+     "pose": "open-book",
+     "reps": 8,
+     "rounds": 2,
+     "sides": [
+      "left",
+      "right"
+     ]
+    },
+    {
+     "group": "Standing",
+     "pose": "hip-hinge",
+     "reps": 10,
+     "rounds": 2
+    },
+    {
+     "group": "Lying",
+     "pose": "figure-four",
+     "seconds": 45,
+     "rounds": 2,
+     "sides": [
+      "right",
+      "left"
+     ]
+    },
+    {
+     "group": "Lying",
+     "pose": "rest-on-back",
+     "seconds": 60
+    }
+   ]
+  }
+ ]
+}
