@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '14'; // bump with version.txt on every release
+  const BUILD = '15'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })

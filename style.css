@@ -103,3 +103,5 @@ a { color: var(--accent); }
 .state.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .state.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 #today-wrap-list li.todo { padding-left: 34px; }
+.add { flex-wrap: wrap; }
+.add input[type=text] { flex: 1 1 100%; }
