@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '10'; // bump with version.txt on every release
+  const BUILD = '11'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -171,11 +171,14 @@
     // status line: one sentence, written for the moment
     const at = (r) => r ? r.Block + ' at ' + r.Start : '';
     // the day's headline: its first fixed commitment, else its first block that isn't routine
-    const key = sched.find((r) => /appointment/i.test(r.Kind || '')) || sched.find((r) => !/family|food|travel/i.test(r.Kind || '')) || sched[0];
+    // big things: fixed commitments and one-offs, not the routine (meals, admin, book, mornings with Neko, driving)
+    const ROUTINE = /^(family|food|admin|book|travel)$/i;
+    const bigBlocks = sched.filter((r) => !ROUTINE.test((r.Kind || '').trim()) && !(/workout/i.test(r.Kind || '') && /walk|rest/i.test(r.Block)));
+    const key = bigBlocks[0] || sched[0];
     let status;
     if (focus === 'tomorrow') {
       status = 'Tomorrow, ' + nice(tm) + ': ' + (session ? (restDay ? 'a rest day' : session + ' day') : 'no workout planned') +
-        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (key ? '. Big thing: ' + at(key) : '') + '.';
+        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (bigBlocks.length ? ', ' + plural(bigBlocks.length, 'big thing', 'big things') : '') + '.';
     } else if (part === 'morning' || part === 'night') {
       status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. First up: ' + at(cur || nxt) : '') + '.';
     } else if (part === 'day') {
@@ -190,13 +193,14 @@
     const hero = $('today-hero');
     if (focus === 'tomorrow') {
       hero.hidden = false;
+      const items = bigBlocks.map((r) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null)))
+        .concat(dueOn.map((r) => el('li', null, el('span', { class: 't', text: 'Due' }), el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 140) }) : null))))
+        .concat(meal['Cooking to-do today'] ? [el('li', null, el('span', { class: 't', text: 'Kitchen' }), el('span', { class: 'grow', text: meal['Cooking to-do today'] }))] : []);
       hero.replaceChildren(...[
-        el('p', { class: 'kick', text: 'Tomorrow · ' + nice(tm) }),
-        el('h2', { text: key ? key.Block : session || 'An open day' }),
-        el('p', { class: 'muted', text: key ? key.Start + (key['What to do'] ? ' · ' + key['What to do'] : '') : 'Tomorrow’s plan is drafted at 5:07 PM.' }),
-        meal.Breakfast ? el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast) : null,
-        meal['Cooking to-do today'] ? el('p', null, el('b', { text: 'Also tomorrow: ' }), meal['Cooking to-do today']) : null,
-        meal['How to make it'] && /freezer|thaw|batch|prep/i.test(meal['How to make it'] + meal.Breakfast) ? el('p', { class: 'muted', text: 'Tonight: check it’s ready — ' + meal['How to make it'] }) : null].filter(Boolean));
+        el('p', { class: 'kick', text: 'Big things tomorrow · ' + nice(tm) }),
+        el('h2', { text: session ? (restDay ? 'Rest day' : session + ' day') : 'No workout planned' }),
+        items.length ? el('ul', { class: 'list plan' }, ...items) : el('p', { class: 'muted', text: sched.length ? 'Nothing big: a routine day.' : 'Tomorrow’s plan is drafted at 5:07 PM.' }),
+        meal.Breakfast ? el('p', { class: 'muted' }, 'Breakfast: ' + meal.Breakfast) : null].filter(Boolean));
     } else if (part === 'morning' || part === 'night') {
       hero.hidden = false;
       const first = cur || nxt;
