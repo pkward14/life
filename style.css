@@ -170,3 +170,5 @@ body.locked .app { visibility: hidden; }
 .pantry-k { margin-top: 12px; }
 #home-pantry .pantry-k:first-child { margin-top: 0; }
 #home-pantry .chips { margin-top: 4px; }
+.tag.ai { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.list li .btn.ai { display: inline-block; margin-top: 6px; background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }

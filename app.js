@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '29'; // bump with version.txt on every release
+  const BUILD = '30'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -172,8 +172,15 @@
       try { await post({ action: 'done', id: r.ID }); r.Status = 'Done'; render(); load(true); }
       catch (e) { tick.disabled = false; alertBanner('That didn’t save: ' + e.message); }
     });
-    return el('li', null, tick,
-      el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
+    // who does it: Claude can do it, Claude can start it (you finish), or only you
+    const who = String(r['Who does it'] || '').trim().toLowerCase();
+    const byClaude = !householdOnly() && !r._from && (who === 'claude' || who === 'claude starts');
+    const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this Life to-do for me' : 'Start this Life to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
+    return el('li', { class: byClaude ? 'claude' : null }, tick,
+      el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null,
+        byClaude ? el('span', { class: 'tag ai', text: who === 'claude' ? 'Claude can do this' : 'Claude can start this' }) : null,
+        r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null,
+        byClaude ? el('a', { class: 'btn small ai', href: ask, target: '_blank', rel: 'noopener', text: who === 'claude' ? 'Hand it to Claude' : 'Have Claude start it' }) : null),
       due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
