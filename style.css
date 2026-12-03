@@ -123,3 +123,9 @@ a { color: var(--accent); }
 .bar .bt { height: 10px; background: var(--tint); border-radius: 5px; overflow: hidden; }
 .bar .bt i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
 .bar .bv { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.lock { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+.lock[hidden] { display: none; }
+.lock-box { text-align: center; display: grid; gap: 10px; justify-items: center; }
+.lock-box .brand b { font-family: var(--serif); font-weight: 400; font-size: 34px; }
+body.locked .app { visibility: hidden; }

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '17'; // bump with version.txt on every release
+  const BUILD = '18'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -19,7 +19,7 @@
   const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   let installHint = false;
   if (hash.get('u') && hash.get('k')) {
-    store.set('life.url', hash.get('u')); store.set('life.key', hash.get('k'));
+    store.set('life.url', hash.get('u')); store.set('life.key', hash.get('k')); store.del('life.passkey');
     // In a browser tab, keep the setup link in the address bar so "Add to Home Screen" / "Add to Dock"
     // saves an icon that opens already connected (installed apps keep their own storage). Installed: tidy it away.
     if (standalone) history.replaceState(null, '', location.pathname + location.search); else installHint = true;
@@ -70,6 +70,7 @@
     inflight = fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' })
       .then((r) => r.json())
       .then((j) => {
+        if (j.error === 'denied') { store.del('life.key'); store.del('life.cache'); data = null; showSetup('This device’s key was switched off or replaced. Paste your new setup link.'); return; }
         if (j.error) throw new Error(j.error);
         data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
         $('banner').hidden = !installHint;
@@ -107,7 +108,7 @@
     if (push) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
   }
-  function showSetup() { document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
+  function showSetup(note) { if (note) $('setup-note').textContent = note; document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
@@ -443,10 +444,19 @@
     const unknown = src.filter((r) => r['Fresh?'] === 'Unknown');
     $('sys-status').textContent = stale.length ? plural(stale.length, 'source is', 'sources are') + ' out of date: ' + stale.map((r) => r.Source).join(', ') + '.' : fresh.length ? 'All ' + fresh.length + ' scheduled sources are up to date.' : 'Waiting for the first scheduled runs to report.';
     $('sys-dot').hidden = !stale.length;
+    const revokeBtn = (label) => { const b = el('button', { class: 'btn small ghost', type: 'button', text: 'Switch off' });
+      b.addEventListener('click', async () => {
+        if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to switch off'; return; }
+        b.disabled = true; b.textContent = 'Switching off…';
+        try { await post({ action: 'revoke', label }); load(true); } catch (e) { b.disabled = false; b.textContent = 'Switch off'; alertBanner('Didn’t switch off: ' + e.message); }
+      }); return b; };
     fill('sys-access', (data.access || []).sort((a, b) => (b.last || '').localeCompare(a.last || '')).map((a) => {
       const bad = a.key === 'denied', today = a.today === todayIso();
-      return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key, el('span', { class: 'sub', text: 'last ' + (a.last || '—') + (today ? ' · ' + a.reads + (bad ? ' today' : ' reads today') : '') })),
-        el('span', { class: 'pill ' + (bad ? (today ? 'bad' : 'warn') : 'ok'), text: bad ? (today ? a.reads + ' today' : 'none today') : 'allowed' }));
+      return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key + (a.scope === 'household' ? ' · shared items only' : ''), el('span', { class: 'sub', text: a.last ? 'last used ' + a.last + (today ? ' · ' + a.reads + (bad ? ' today' : ' reads today') : '') : 'not used yet' })),
+        bad ? el('span', { class: 'pill ' + (today ? 'bad' : 'warn'), text: today ? a.reads + ' today' : 'none today' })
+          : a.status !== 'Active' ? el('span', { class: 'pill', text: 'switched off' })
+          : a.key === me().label ? el('span', { class: 'pill ok', text: 'this device' })
+          : revokeBtn(a.key));
     }), 'Access is recorded from the next backend update.');
     // ---- insights ----
     const runsAll = (data.runs || []).filter((r) => r['Run ID']);
@@ -495,6 +505,47 @@
     fill('sys-backlog', bl.map((b) => el('li', null, el('span', { class: 'grow' }, b.Idea, el('span', { class: 'sub', text: [b['Backlog ID'], b.Indicator, b.Score ? 'score ' + b.Score : ''].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: b.Status || '' }))), 'Backlog is empty.');
   }
 
+  // ---------- Face ID / Touch ID lock (a passkey on this device; nothing leaves the device) ----------
+  const LOCK_AFTER = 5 * 60000;
+  const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const lockOn = () => !!store.get('life.passkey');
+  let hiddenAt = 0;
+  function showLock(on) { $('lock').hidden = !on; document.body.classList.toggle('locked', on); }
+  async function unlock() {
+    $('lock-msg').textContent = '';
+    try {
+      await navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: location.hostname, userVerification: 'required', timeout: 60000,
+        allowCredentials: [{ type: 'public-key', id: unb64(store.get('life.passkey')) }] } });
+      showLock(false);
+    } catch (e) { $('lock-msg').textContent = 'Didn’t unlock. Try again.'; }
+  }
+  async function toggleLock() {
+    if (lockOn()) { store.del('life.passkey'); lockState(); return; }
+    try {
+      const cred = await navigator.credentials.create({ publicKey: { challenge: rand(32), rp: { name: 'Life', id: location.hostname },
+        user: { id: rand(16), name: 'Life app on this device', displayName: 'Life app' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
+      store.set('life.passkey', b64(cred.rawId)); lockState();
+    } catch (e) { $('lock-state').textContent = 'Couldn’t set up the lock on this device (' + (e.name || 'error') + ').'; }
+  }
+  function lockState() {
+    const ok = !!(window.PublicKeyCredential && navigator.credentials);
+    $('lock-toggle').hidden = !ok;
+    $('lock-toggle').textContent = lockOn() ? 'Turn off the lock' : 'Turn on Face ID lock';
+    $('lock-state').textContent = !ok ? 'This browser can’t do Face ID or Touch ID.' : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
+  }
+  $('unlock').addEventListener('click', unlock);
+  $('lock-toggle').addEventListener('click', toggleLock);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (lockOn() && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER) showLock(true);
+  });
+  lockState();
+  if (lockOn()) showLock(true);
+
   // ---------- wiring ----------
   document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.go, true)));
   document.querySelectorAll('#today-seg button').forEach((b) => b.addEventListener('click', () => { focusPick = b.dataset.focus; focusPickedAt = Date.now(); if (data) renderToday(); }));
@@ -524,7 +575,7 @@
   if (installHint) {
     const mac = /Macintosh/.test(navigator.userAgent) && !('ontouchend' in document);
     alertBanner(mac ? 'Connected. To get the Life icon: in Safari choose File → Add to Dock (in Chrome: ⋮ → Cast, save and share → Install page as app). Do it now, before switching screens.'
-      : 'Connected. To get the Life icon: tap Share, then Add to Home Screen. Do it now, before switching screens.');
+      : 'Connected. To get the Life icon: tap Share, then Add to Home Screen. Do it now, before switching screens. Then turn on the Face ID lock under System, Connection and lock.');
   }
   const start = (location.hash || '').slice(1);
   if (conn().url) { go(SCREENS.includes(start) ? start : 'today', false); if (data) render(); load(); } else showSetup();
