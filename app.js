@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '18'; // bump with version.txt on every release
+  const BUILD = '19'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -70,7 +70,12 @@
     inflight = fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' })
       .then((r) => r.json())
       .then((j) => {
-        if (j.error === 'denied') { store.del('life.key'); store.del('life.cache'); data = null; showSetup('This device’s key was switched off or replaced. Paste your new setup link.'); return; }
+        if (j.error === 'denied') {
+          const n = +(store.get('life.denied') || 0) + 1; store.set('life.denied', String(n));
+          if (n < 3) throw new Error('the backend refused this device’s key (try ' + n + ' of 3)');
+          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup('This device’s key was switched off or replaced. Paste your new setup link.'); return;
+        }
+        store.del('life.denied');
         if (j.error) throw new Error(j.error);
         data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
         $('banner').hidden = !installHint;
