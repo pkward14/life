@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '36'; // bump with version.txt on every release
+  const BUILD = '37'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -266,7 +266,7 @@
     if (focus === 'tomorrow') {
       hero.hidden = false;
       hero.classList.remove('day');
-      const items = bigBlocks.map((r) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null)))
+      const items = bigBlocks.map((r) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, String(r.Block || '').replace(/\s*\((?:instead of|was)[^)]*\)/i, '').trim(), r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null)))
         .concat(dueOn.map((r) => el('li', null, el('span', { class: 't', text: 'Due' }), el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 140) }) : null))))
         .concat(meal['Cooking to-do today'] ? [el('li', null, el('span', { class: 't', text: 'Kitchen' }), el('span', { class: 'grow', text: meal['Cooking to-do today'] }))] : []);
       hero.replaceChildren(...[
@@ -286,13 +286,16 @@
       const after = left.filter((r) => r !== lead).slice(0, 2);
       const pastN = sched.length - left.length;
       hero.classList.add('day');
+      // keep headlines short: the "(instead of …)" note moves down to the when-line
+      const bName = (r) => String(r.Block || '').replace(/\s*✓.*$/, '').replace(/\s*\((?:instead of|was)[^)]*\)/i, '').trim();
+      const bNote = (r) => { const m = String(r.Block || '').match(/\((instead of[^)]*)\)/i); return m ? m[1] : ''; };
       hero.replaceChildren(...[
         el('p', { class: 'kick', text: leadKick }),
-        lead ? el('p', { class: 'up' }, lead.Block.replace(/\s*✓.*$/, '')) : el('p', { class: 'up', text: sched.length ? 'That’s the plan done' : 'Nothing planned' }),
-        lead ? el('p', { class: 'when' }, span(lead) + (lead['What to do'] ? ' · ' + lead['What to do'] : '')) : null,
+        lead ? el('p', { class: 'up' + (bName(lead).length > 24 ? ' long' : '') }, bName(lead)) : el('p', { class: 'up', text: sched.length ? 'That’s the plan done' : 'Nothing planned' }),
+        lead ? el('p', { class: 'when' }, [span(lead), lead['What to do'], bNote(lead)].filter(Boolean).join(' · ')) : null,
         how.length ? el('ul', { class: 'how' }, ...how.slice(0, 5).map((s) => el('li', { text: s }))) : null,
         lead && safeUrl(lead.Link) ? el('p', null, el('a', { class: 'btn small', href: safeUrl(lead.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null,
-        after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), r.Block)))) : null,
+        after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), bName(r))))) : null,
         el('p', { class: 'muted small' }, [
           sched.length ? pastN + ' of ' + sched.length + ' blocks behind you' : '',
           session ? (restDay ? 'Rest day' : session) + (done ? ' ✓' : '') : '',

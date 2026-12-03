@@ -1,6 +1,7 @@
-/* tomten brand (see the tomten brand book): wool page, bark ink, Falu red accent, sage ground */
+/* tomten brand (see the tomten brand book): birch page (sage family), bark ink, Falu red accent, sage ground.
+   The app's surfaces are birch and spruce, a touch greener than the print wool and bark, so screens read green, not brown. */
 :root {
-  --bg: #F4EFE6; --panel: #FBF8F2; --fg: #2B2620; --muted: #6B5F52; --line: #E4DCCD;
+  --bg: #F1F2E9; --panel: #FCFBF5; --fg: #2B2620; --muted: #666253; --line: #DEE0D0;
   --accent: #801818; --on-accent: #F4EFE6; --ok: #4F6B3A; --warn: #8A5A12; --bad: #A1301F; --tint: rgba(43,38,32,.05);
   --sage: #A7B293; --oat: #E6DCCB; --falu: #801818;
   --r: 16px; --pad: 16px;
@@ -8,7 +9,7 @@
   --serif: Fraunces, Georgia, "Times New Roman", serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #2B2620; --panel: #36302A; --fg: #F4EFE6; --muted: #B9AE9C; --line: #4A4138; --accent: #E39486; --on-accent: #2B2620; --ok: #A9C08F; --warn: #E0A84A; --bad: #EF8A74; --tint: rgba(244,239,230,.06); }
+  :root { --bg: #20231C; --panel: #2B2F26; --fg: #F1F2E9; --muted: #AFB4A1; --line: #454B3D; --accent: #E39486; --on-accent: #2B2620; --ok: #A9C08F; --warn: #E0A84A; --bad: #EF8A74; --tint: rgba(244,239,230,.06); }
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.4; -webkit-text-size-adjust: 100%; }
@@ -116,10 +117,11 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 .hero.day .then li { padding: 6px 0; border-top: 0; font-size: 15px; }
 .hero.day .then .lbl { color: var(--muted); font-size: 13px; font-weight: 600; margin-right: 8px; }
 .hero.day .small { margin-top: 10px; }
-@media (max-width: 420px) { .hero.day .up { font-size: 29px; } }
+.hero.day .up.long { font-size: 26px; line-height: 1.2; }
+@media (max-width: 420px) { .hero.day .up { font-size: 29px; } .hero.day .up.long { font-size: 22px; } }
 .hero p b { font-weight: 600; }
 body[data-part="morning"] .hero { background: color-mix(in srgb, var(--oat) 55%, var(--panel)); }
-body[data-part="day"] .hero { background: color-mix(in srgb, var(--sage) 22%, var(--panel)); }
+body[data-part="day"] .hero { background: color-mix(in srgb, var(--sage) 30%, var(--panel)); }
 body[data-part="evening"] .hero, body[data-part="night"] .hero { background: color-mix(in srgb, var(--fg) 7%, var(--panel)); }
 a { color: var(--accent); }
 
