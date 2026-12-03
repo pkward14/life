@@ -1,2 +1,5 @@
 apps-script/
 *.gs
+*.png
+!icons/*.png
+!coach/*.png
