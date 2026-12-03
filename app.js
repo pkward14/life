@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '23'; // bump with version.txt on every release
+  const BUILD = '24'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -130,7 +130,7 @@
   const SCREENS = ['today', 'home', 'money', 'body', 'book', 'business', 'system'];
   function go(name, push) {
     if (push && installHint) { installHint = false; $('banner').hidden = true; }
-    if (!SCREENS.includes(name)) name = 'today';
+    if (!SCREENS.includes(name) || !has(name)) name = 'today';
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
     document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== name) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
     if (push) history.replaceState(null, '', '#' + name);
@@ -147,10 +147,21 @@
   let whoFilter = store.get('life.who') || 'all';
   const whoOk = (r) => whoFilter === 'all' || (whoFilter === 'private' ? isPrivate(r) : !isPrivate(r));
 
+  // Owner mode: a screen shows only when this person's engine sends data for it, so a Life kit owner
+  // never sees PK's Body, Book or kit-business screens, and PK sees everything his engine sends.
+  const has = (name) => {
+    if (!data) return true;
+    if (name === 'body') return !!((data.week || []).length || (data.sessions || []).length);
+    if (name === 'book') return !!(data.book || []).length;
+    if (name === 'business') return 'bizOwners' in data || !!((data.bizWeekly || []).length || (data.bizSales || []).length || (data.bizInvoices || []).length);
+    return true;
+  };
   function render() {
     if (!data) return;
     const hh = householdOnly();
-    document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = hh && !['home', 'money'].includes(b.dataset.go); });
+    document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = (hh && !['home', 'money'].includes(b.dataset.go)) || !has(b.dataset.go); });
+    const cur = (location.hash || '').slice(1);
+    if (cur && !has(cur)) go('today', true);
     $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
     if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
     if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderSystem(); }
@@ -375,9 +386,10 @@
       kpi('Card balances', short(cards), 'pay in full', cards < -15000 ? 'warn' : ''),
       kpi('Subscriptions', short(perMonth) + '/mo', plural((data.subscriptions || []).filter((s) => s.Status !== 'Cancelled').length, 'service', 'services')));
     if (mh.length > 2) {
-      put('money-trend', lineChart(mh, { label: 'Morgan Stanley total value by month' }));
+      put('money-trend', lineChart(mh, { label: 'Total value by month' }));
       $('money-trend-note').textContent = 'Solid: total value. Faint: money put in. The gap between them is market gains' + (lastM ? ' (' + short(lastM.v - (lastM.v2 || 0)) + ' at ' + nice(lastM.x) + ')' : '') + '.' + (yearAgo ? ' Up ' + short(lastM.v - yearAgo.v) + ' on a year ago.' : '');
     } else { put('money-trend', el('p', { class: 'muted', text: 'No monthly history yet.' })); $('money-trend-note').textContent = ''; }
+    $('money-trend-card').hidden = mh.length <= 2 && !bal.length;
     // spending (lights up once card transactions arrive)
     const tx = (data.transactions || []).map((r) => ({ r, v: num(r.Amount) })).filter((x) => x.v != null && x.v < 0 && /^\d{4}-\d{2}/.test(x.r.Date || ''));
     const ym = t.slice(0, 7), prevYm = addDays(ym + '-01', -1).slice(0, 7);
@@ -393,12 +405,14 @@
     }
     // ---- the joint Finances sheet ----
     const fin = data.finances || {};
+    const hasFin = !!data.finances;
+    $('fin-card').hidden = !hasFin; $('fin-grid').hidden = !hasFin;
     const rowsOf = (g, from) => (g || []).slice(from).filter((r) => r[0] && !/^total$/i.test(String(r[0]).trim()));
     const totalOf = (g) => (g || []).find((r) => /^total$/i.test(String(r[0]).trim()));
     const spend = rowsOf(fin.spend, 1).map((r) => ({ c: r[0], todate: num(r[4]), should: num(r[5]), over: num(r[6]) })).filter((x) => x.todate != null && x.should != null);
     const spendT = totalOf(fin.spend);
     $('fin-title').textContent = 'Budget pace, ' + (fin.year || '');
-    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || 'No money data yet.'; }
+    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || (hasFin ? 'No money data yet.' : 'Connect your bank in Claude (say “connect my bank to Life”) and balances show here.'); }
     else {
       const top = Math.max(...spend.map((x) => Math.max(x.todate, x.should))) || 1;
       const tOver = spendT ? num(spendT[6]) : null;
@@ -468,6 +482,10 @@
 
   // ---------- Business: the Life kit business (PK only; read from the Life - Business workbook) ----------
   function renderBusiness() {
+    const pk = 'bizOwners' in data;
+    ['biz-testers-card', 'biz-pk-grid'].forEach((id) => { $(id).hidden = !pk; });
+    ['biz-g-invoices-card', 'biz-g-grid'].forEach((id) => { $(id).hidden = pk; });
+    if (!pk) return renderOwnerBusiness();
     const owners = (data.bizOwners || []).filter((r) => r.Order);
     const live = owners.filter((r) => !String(r.Refund || '').trim());
     const weekly = (data.bizWeekly || []).filter((r) => r['Week of']);
@@ -499,6 +517,38 @@
     const ranked = ads.filter((r) => r.Status !== 'Paused').sort((a, b) => (num(a['Cost per sale ($)']) || 1e9) - (num(b['Cost per sale ($)']) || 1e9));
     fill('biz-ads', ranked.slice(0, 6).map((r) => { const c = num(r['Cost per sale ($)']); return el('li', null, el('span', { class: 'grow' }, r['Ad ID'] + ' · ' + (r.Persona || ''), el('span', { class: 'sub', text: (r.Hook || '').slice(0, 90) })), el('span', { class: 'pill' + (c == null ? '' : c <= 45 ? ' ok' : ' warn'), text: c == null ? (r.Status || 'new') : '$' + Math.round(c) + '/sale' })); }), 'Ads start at launch.');
     fill('biz-owners', owners.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, r.Name || r['Receipt email'], el('span', { class: 'sub', text: (r.Product || '') + (r.Source ? ' · ' + r.Source : '') })), el('span', { class: 'pill' + (String(r.Refund || '').trim() ? ' bad' : ''), text: String(r.Refund || '').trim() ? 'refunded' : nice(String(r.Issued || '').slice(0, 10)) }))), 'No owners yet.');
+  }
+
+  // ---------- Business for Life kit owners (their own small business, from the Business starter sheet) ----------
+  function renderOwnerBusiness() {
+    const t = todayIso();
+    const weekly = (data.bizWeekly || []).filter((r) => r['Week of']).sort((a, b) => String(a['Week of']).localeCompare(String(b['Week of'])));
+    const last = weekly[weekly.length - 1], prev = weekly[weekly.length - 2];
+    const v = (r, k) => (r ? num(r[k]) : null);
+    const sales = v(last, 'Sales ($)'), prevSales = v(prev, 'Sales ($)');
+    const invoices = (data.bizInvoices || []).filter((r) => r.Invoice && !/paid|void|cancel/i.test(r.Status || ''));
+    const overdue = invoices.filter((r) => r.Due && r.Due < t);
+    const owed = invoices.reduce((s, r) => s + (num(r['Amount ($)']) || 0), 0);
+    const bookings = (data.bizBookings || []).filter((r) => r.Date && r.Date >= t && r.Date <= addDays(t, 7) && !/cancel/i.test(r.Status || '')).sort((a, b) => (a.Date + (a.Time || '')).localeCompare(b.Date + (b.Time || '')));
+    const reviews = (data.bizReviews || []).filter((r) => r.Date && !/^y/i.test(r['Replied?'] || ''));
+    $('biz-status').textContent = last
+      ? 'Week of ' + nice(last['Week of']) + ': ' + money(sales || 0) + ' from ' + plural(v(last, 'Orders') || 0, 'order', 'orders') + (prevSales != null ? (sales >= prevSales ? ', up ' : ', down ') + money(Math.abs((sales || 0) - prevSales)) + ' on the week before.' : '.')
+      : 'Nothing yet. Say “connect my business to Life” in Claude and this fills in.';
+    const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
+    $('biz-next').textContent = overdue[0] ? 'Chase: ' + (overdue[0].Customer || overdue[0].Invoice) + ', ' + money(num(overdue[0]['Amount ($)']) || 0) + ' due ' + nice(overdue[0].Due) + '.' : todos[0] ? 'Next: ' + todos[0].Item : '';
+    put('biz-kpis',
+      kpi('Sales this week', sales != null ? short(sales) : '—'),
+      kpi('Orders', last && v(last, 'Orders') != null ? String(v(last, 'Orders')) : '—'),
+      kpi('New customers', last && v(last, 'New customers') != null ? String(v(last, 'New customers')) : '—'),
+      kpi('Owed to you', short(owed), overdue.length ? overdue.length + ' overdue' : null, overdue.length ? 'warn' : ''),
+      kpi('Bookings, next 7 days', String(bookings.length)));
+    fill('biz-g-invoices', invoices.sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9'))).slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Invoice, el('span', { class: 'sub', text: r.Invoice + (r.Sent ? ' · sent ' + nice(r.Sent) : '') })), el('span', { class: 'pill' + (r.Due && r.Due < t ? ' bad' : ''), text: money(num(r['Amount ($)']) || 0) + (r.Due ? ' · ' + (r.Due < t ? 'was due ' : 'due ') + nice(r.Due) : '') }))), 'Nothing owed.');
+    fill('biz-g-bookings', bookings.slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Service || 'Booking', el('span', { class: 'sub', text: [r.Service, r.Status].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (r.Date === t ? ' warn' : ''), text: (r.Date === t ? 'Today' : nice(r.Date)) + (r.Time ? ' ' + r.Time : '') }))), 'No bookings in the next week.');
+    fill('biz-g-reviews', reviews.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, (r.Where || 'Review') + (r.Rating ? ' · ' + r.Rating + '★' : ''), el('span', { class: 'sub', text: (r.Summary || '').slice(0, 100) })), el('span', { class: 'pill' + (num(r.Rating) != null && num(r.Rating) <= 3 ? ' warn' : ''), text: nice(r.Date) }))), 'All caught up.');
+    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'No open business to-dos.');
+    const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Sales ($)']) || 0 }));
+    if (pts.length >= 2) { put('biz-trend', lineChart(pts, { label: 'Sales per week' })); $('biz-trend-note').textContent = 'Sales per week, last ' + pts.length + ' weeks.'; }
+    else { put('biz-trend'); $('biz-trend-note').textContent = 'The weekly chart starts after two weeks of sales.'; }
   }
 
   // ---------- system ----------
