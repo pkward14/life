@@ -1,6 +1,6 @@
 {
-  "name": "Life, from tomten",
-  "short_name": "Life",
+  "name": "tomten",
+  "short_name": "tomten",
   "scope": "./",
   "display": "standalone",
   "background_color": "#A7B293",

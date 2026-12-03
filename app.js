@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '33'; // bump with version.txt on every release
+  const BUILD = '34'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update Life"), and nothing loads from anyone else's site.
@@ -81,7 +81,7 @@
         if (j.error === 'denied') {
           const n = +(store.get('life.denied') || 0) + 1; store.set('life.denied', String(n));
           if (n < 3) throw new Error('the backend refused this device’s key (try ' + n + ' of 3)');
-          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup(HOSTED ? 'This link’s key was switched off or replaced. Ask your Claude: “Make a new Life link for this phone.”' : 'This device’s key was switched off or replaced. Paste your new setup link.'); return;
+          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup(HOSTED ? 'This link’s key was switched off or replaced. Ask your Claude: “Make a new tomten link for this phone.”' : 'This device’s key was switched off or replaced. Paste your new setup link.'); return;
         }
         store.del('life.denied');
         if (j.error) throw new Error(j.error);
@@ -149,7 +149,7 @@
     if (push) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
   }
-  function showSetup(note) { if (note) $('setup-note').textContent = note; if (HOSTED) { $('setup-form').hidden = true; if (!note) $('setup-note').textContent = 'This link has no key. Ask your Claude: “Make a new Life link for this phone.”'; } document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('sys-btn').hidden = true; $('fresh').textContent = 'not connected'; }
+  function showSetup(note) { if (note) $('setup-note').textContent = note; if (HOSTED) { $('setup-form').hidden = true; if (!note) $('setup-note').textContent = 'This link has no key. Ask your Claude: “Make a new tomten link for this phone.”'; } document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('sys-btn').hidden = true; $('fresh').textContent = 'not connected'; }
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
@@ -201,7 +201,7 @@
     // who does it: Claude can do it, Claude can start it (you finish), or only you
     const who = String(r['Who does it'] || '').trim().toLowerCase();
     const byClaude = !householdOnly() && !r._from && (who === 'claude' || who === 'claude starts');
-    const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this Life to-do for me' : 'Start this Life to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
+    const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this tomten to-do for me' : 'Start this tomten to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
     return el('li', { class: byClaude ? 'claude' : null }, tick,
       el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null,
         byClaude ? el('span', { class: 'tag ai', text: who === 'claude' ? 'Claude can do this' : 'Claude can start this' }) : null,
@@ -484,7 +484,7 @@
     const spend = rowsOf(fin.spend, 1).map((r) => ({ c: r[0], todate: num(r[4]), should: num(r[5]), over: num(r[6]) })).filter((x) => x.todate != null && x.should != null);
     const spendT = totalOf(fin.spend);
     $('fin-title').textContent = 'Budget pace, ' + (fin.year || '');
-    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || (hasFin ? 'No money data yet.' : 'Connect your bank in Claude (say “connect my bank to Life”) and balances show here.'); }
+    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || (hasFin ? 'No money data yet.' : 'Connect your bank in Claude (say “connect my bank to tomten”) and balances show here.'); }
     else {
       const top = Math.max(...spend.map((x) => Math.max(x.todate, x.should))) || 1;
       const tOver = spendT ? num(spendT[6]) : null;
@@ -608,7 +608,7 @@
     const reviews = (data.bizReviews || []).filter((r) => r.Date && !/^y/i.test(r['Replied?'] || ''));
     $('biz-status').textContent = last
       ? 'Week of ' + nice(last['Week of']) + ': ' + money(sales || 0) + ' from ' + plural(v(last, 'Orders') || 0, 'order', 'orders') + (prevSales != null ? (sales >= prevSales ? ', up ' : ', down ') + money(Math.abs((sales || 0) - prevSales)) + ' on the week before.' : '.')
-      : 'Nothing yet. Say “connect my business to Life” in Claude and this fills in.';
+      : 'Nothing yet. Say “connect my business to tomten” in Claude and this fills in.';
     const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
     $('biz-next').textContent = overdue[0] ? 'Chase: ' + (overdue[0].Customer || overdue[0].Invoice) + ', ' + money(num(overdue[0]['Amount ($)']) || 0) + ' due ' + nice(overdue[0].Due) + '.' : todos[0] ? 'Next: ' + todos[0].Item : '';
     put('biz-kpis',
@@ -749,8 +749,8 @@
   async function toggleLock() {
     if (lockOn()) { store.del('life.passkey'); lockState(); return; }
     try {
-      const cred = await navigator.credentials.create({ publicKey: { challenge: rand(32), rp: { name: 'Life', id: location.hostname },
-        user: { id: rand(16), name: 'Life app on this device', displayName: 'Life app' },
+      const cred = await navigator.credentials.create({ publicKey: { challenge: rand(32), rp: { name: 'tomten', id: location.hostname },
+        user: { id: rand(16), name: 'tomten on this device', displayName: 'tomten' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
       store.set('life.passkey', b64(cred.rawId)); lockState();
@@ -760,7 +760,7 @@
     const ok = !HOSTED && !!(window.PublicKeyCredential && navigator.credentials);
     $('lock-toggle').hidden = !ok;
     $('lock-toggle').textContent = lockOn() ? 'Turn off the lock' : 'Turn on Face ID lock';
-    $('lock-state').textContent = !ok ? (HOSTED ? 'Protected by your phone’s own lock. Keep your Life link to yourself.' : 'This browser can’t do Face ID or Touch ID.') : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
+    $('lock-state').textContent = !ok ? (HOSTED ? 'Protected by your phone’s own lock. Keep your tomten link to yourself.' : 'This browser can’t do Face ID or Touch ID.') : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
   }
   $('unlock').addEventListener('click', unlock);
   $('lock-toggle').addEventListener('click', toggleLock);
@@ -801,8 +801,8 @@
 
   if (installHint) {
     const mac = /Macintosh/.test(navigator.userAgent) && !('ontouchend' in document);
-    alertBanner(mac ? 'Connected. To get the Life icon: in Safari choose File → Add to Dock (in Chrome: ⋮ → Cast, save and share → Install page as app). Do it now, before switching screens.'
-      : 'Connected. To get the Life icon: tap Share, then Add to Home Screen. Do it now, before switching screens. Then turn on the Face ID lock under System, Connection and lock.');
+    alertBanner(mac ? 'Connected. To get the tomten icon: in Safari choose File → Add to Dock (in Chrome: ⋮ → Cast, save and share → Install page as app). Do it now, before switching screens.'
+      : 'Connected. To get the tomten icon: tap Share, then Add to Home Screen. Do it now, before switching screens. Then turn on the Face ID lock under System, Connection and lock.');
   }
   const start = (location.hash || '').slice(1);
   if (conn().url) { go(SCREENS.includes(start) ? start : 'today', false); if (data) render(); load(); } else showSetup();
