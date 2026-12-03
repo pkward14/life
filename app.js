@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '19'; // bump with version.txt on every release
+  const BUILD = '20'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -24,6 +24,7 @@
     // saves an icon that opens already connected (installed apps keep their own storage). Installed: tidy it away.
     if (standalone) history.replaceState(null, '', location.pathname + location.search); else installHint = true;
   }
+  hash.forEach((v, k) => { if (/^f\.[A-Z]{1,4}$/.test(k) && v) store.set('life.feed.' + k.slice(2), v); });
   const conn = () => ({ url: store.get('life.url'), key: store.get('life.key') });
   // The Coach (at coach/) shares this origin: keep its Sync URL pointed at the same backend.
   const linkCoach = () => {
@@ -78,6 +79,7 @@
         store.del('life.denied');
         if (j.error) throw new Error(j.error);
         data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
+        loadFeeds();
         $('banner').hidden = !installHint;
         render();
       })
@@ -89,6 +91,27 @@
       .finally(() => { inflight = null; freshLine(); });
     return inflight;
   }
+  // ---------- docked members: other people's shared items, read from their own backends ----------
+  // A member docks by putting their backend URL in the Members tab (Backend column); this device needs
+  // that member's household key once (setup link parameter f.<Code>=<key>). Their backend only ever sends shared rows.
+  let feeds = {};
+  async function loadFeeds() {
+    const mine = me().code;
+    const members = (data.members || []).filter((m) => m.Code && m.Code !== mine && /^(https:\/\/|http:\/\/localhost)/.test(m.Backend || ''));
+    const got = {};
+    await Promise.all(members.map(async (m) => {
+      const key = store.get('life.feed.' + m.Code); if (!key) { got[m.Code] = { person: m.Person, state: 'needs key' }; return; }
+      try {
+        const j = await fetch(m.Backend + (m.Backend.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' }).then((r) => r.json());
+        if (j.error) throw new Error(j.error);
+        const tag = (r) => Object.assign(r, { _from: m.Person, Visibility: 'Household' });
+        got[m.Code] = { person: m.Person, state: 'ok', at: j.at, admin: (j.admin || []).filter((r) => String(r.Visibility || '').toLowerCase() !== 'private').map(tag), projects: (j.projects || []).filter((r) => String(r.Visibility || '').toLowerCase() !== 'private').map(tag) };
+      } catch (e) { got[m.Code] = { person: m.Person, state: 'error: ' + e.message }; }
+    }));
+    feeds = got; if (members.length) render();
+  }
+  const fromFeeds = (name) => Object.values(feeds).flatMap((f) => f[name] || []);
+
   async function post(body) {
     const { url, key } = conn();
     const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
@@ -138,14 +161,14 @@
     const t = todayIso();
     const due = r.Due || '';
     const late = due && due < t;
-    const tick = el('button', { class: 'tick', type: 'button', 'aria-label': 'Done: ' + r.Item, disabled: r.ID ? null : true, title: r.ID ? 'Mark done' : 'No ID yet; close it in Claude' });
+    const tick = el('button', { class: 'tick', type: 'button', 'aria-label': 'Done: ' + r.Item, disabled: r.ID && !r._from ? null : true, title: r._from ? r._from + '’s item: they close it in their system' : r.ID ? 'Mark done' : 'No ID yet; close it in Claude' });
     tick.addEventListener('click', async () => {
       tick.disabled = true;
       try { await post({ action: 'done', id: r.ID }); r.Status = 'Done'; render(); load(true); }
       catch (e) { tick.disabled = false; alertBanner('That didn’t save: ' + e.message); }
     });
     return el('li', null, tick,
-      el('span', { class: 'grow' }, r.Item, !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
+      el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
       due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
@@ -300,7 +323,7 @@
 
   function renderHome() {
     document.querySelectorAll('#home-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.who === whoFilter)));
-    const admin = (data.admin || []).filter(whoOk), projects = (data.projects || []).filter(whoOk);
+    const admin = (data.admin || []).concat(fromFeeds('admin')).filter(whoOk), projects = (data.projects || []).concat(fromFeeds('projects')).filter(whoOk);
     const open = admin.filter(isOpen).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
     const waiting = admin.filter((r) => r.Status === 'Waiting' || r.Status === 'Booked');
     const live = projects.filter((p) => p.Status !== 'Done');
@@ -455,6 +478,9 @@
         b.disabled = true; b.textContent = 'Switching off…';
         try { await post({ action: 'revoke', label }); load(true); } catch (e) { b.disabled = false; b.textContent = 'Switch off'; alertBanner('Didn’t switch off: ' + e.message); }
       }); return b; };
+    fill('sys-members', (data.members || []).map((m) => { const f = feeds[m.Code]; const self = m.Code === me().code;
+      return el('li', null, el('span', { class: 'grow' }, m.Person + (self ? ' (you)' : ''), el('span', { class: 'sub', text: self ? 'This system' : !m.Backend ? 'Not docked yet: their Claude adds a backend link to the Members tab' : f ? (f.state === 'ok' ? 'Shared items read ' + stamp(f.at) + ' · ' + (f.admin.length) + ' to-dos, ' + f.projects.length + ' projects' : f.state === 'needs key' ? 'Docked; this device needs their household key' : f.state) : 'Checking…' })),
+        el('span', { class: 'pill ' + (self || (f && f.state === 'ok') ? 'ok' : 'warn'), text: self ? 'you' : f && f.state === 'ok' ? 'docked' : m.Backend ? 'needs key' : 'waiting' })); }), 'No members yet.');
     fill('sys-access', (data.access || []).sort((a, b) => (b.last || '').localeCompare(a.last || '')).map((a) => {
       const bad = a.key === 'denied', today = a.today === todayIso();
       return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key + (a.scope === 'household' ? ' · shared items only' : ''), el('span', { class: 'sub', text: a.last ? 'last used ' + a.last + (today ? ' · ' + a.reads + (bad ? ' today' : ' reads today') : '') : 'not used yet' })),
