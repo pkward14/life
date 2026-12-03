@@ -4,3 +4,4 @@ apps-script/
 !icons/*.png
 !coach/*.png
 dist/
+!site/assets/*.png
