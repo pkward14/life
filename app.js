@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '27'; // bump with version.txt on every release
+  const BUILD = '28'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -224,26 +224,9 @@
     const goalD = live ? goalToday : num(week['Calorie target']);
     const restDay = /rest/i.test(week['Plan day'] || session);
 
-    // status line: one sentence, written for the moment
-    const at = (r) => r ? r.Block + ' at ' + r.Start : '';
-    // the day's headline: its first fixed commitment, else its first block that isn't routine
     // big things: fixed commitments and one-offs, not the routine (meals, admin, book, mornings with Neko, driving)
     const ROUTINE = /^(family|food|admin|book|travel)$/i;
     const bigBlocks = sched.filter((r) => !ROUTINE.test((r.Kind || '').trim()) && !(/workout/i.test(r.Kind || '') && /walk|rest/i.test(r.Block)));
-    const key = bigBlocks[0] || sched[0];
-    let status;
-    if (focus === 'tomorrow') {
-      status = 'Tomorrow, ' + nice(tm) + ': ' + (session ? (restDay ? 'a rest day' : session + ' day') : 'no workout planned') +
-        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (bigBlocks.length ? ', ' + plural(bigBlocks.length, 'big thing', 'big things') : '') + '.';
-    } else if (part === 'morning' || part === 'night') {
-      status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (cur || nxt ? (cur ? '. Now: ' : '. Up next: ') + at(cur || nxt) : '') + '.';
-    } else if (part === 'day') {
-      const past = sched.length - left.length;
-      status = (sched.length ? past + ' of ' + sched.length + ' blocks behind you' : 'An open afternoon') + (nxt ? '. Next: ' + at(nxt) : '. Nothing else planned') + '.';
-    } else {
-      status = (left.length ? plural(left.length, 'thing', 'things') + ' left tonight' + (nxt ? ', next ' + at(nxt) : '') : 'Today is done') + '.';
-    }
-    $('today-status').textContent = status;
 
     // hero: tomorrow card in the evening (or when Tomorrow is picked); morning brief otherwise
     const hero = $('today-hero');
