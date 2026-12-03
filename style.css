@@ -102,6 +102,16 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .hero p { margin: 6px 0 0; }
+/* Your day: the block you're in, or the next one, is the headline */
+.hero.day .up { font-family: var(--serif); font-size: 34px; line-height: 1.15; margin: 2px 0 4px; }
+.hero.day .when { font-size: 16px; margin: 0; }
+.hero.day .how { margin: 8px 0 0; padding-left: 20px; font-size: 15px; }
+.hero.day .how li { padding: 1px 0; }
+.hero.day .then { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.hero.day .then li { padding: 6px 0; border-top: 0; font-size: 15px; }
+.hero.day .then .lbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-right: 8px; }
+.hero.day .small { margin-top: 10px; }
+@media (max-width: 420px) { .hero.day .up { font-size: 29px; } }
 .hero p b { font-weight: 600; }
 body[data-part="morning"] .hero { background: color-mix(in srgb, #f2b84b 9%, var(--panel)); }
 body[data-part="day"] .hero { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }

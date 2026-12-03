@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '26'; // bump with version.txt on every release
+  const BUILD = '27'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -202,9 +202,6 @@
     const byStart = (a, b) => mins(a.Start) - mins(b.Start);
     const sched = (data.schedule || []).filter((r) => r.Date === D && mins(r.Start) != null).sort(byStart);
     const live = focus === 'today';
-    const cur = live ? sched.find((r) => mins(r.Start) <= now && (mins(r.End) == null || now < mins(r.End))) : null;
-    const nxt = live ? sched.find((r) => mins(r.Start) > now) : sched[0];
-    const left = live ? sched.filter((r) => mins(r.End || r.Start) > now) : sched;
     const week = (data.week || []).find((w) => w.Date === D) || {};
     const grid = data.todayPlan || [];
     const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
@@ -212,6 +209,14 @@
     const session = (live && field('Session')) || week.Session || '';
     const est = (live && field('Est. minutes')) || week['Est. minutes'] || '';
     const done = (live && field('Done today') === 'Yes') || /done/i.test(week.Status || '');
+    // a block is behind you once its time has passed or it's marked done (✓ in the Schedule, or today's workout logged)
+    const endOf = (r) => { const e = mins(r.End); return e != null ? e : mins(r.Start) + 30; };
+    const markedDone = (r) => /✓|\bdone\b/i.test(r.Block || '') ||
+      (done && /workout/i.test(r.Kind || '') && !/walk|mobility|stretch/i.test(r.Block || ''));
+    const behind = (r) => live && (markedDone(r) || endOf(r) <= now);
+    const left = live ? sched.filter((r) => !behind(r)) : sched;
+    const cur = live ? left.find((r) => mins(r.Start) <= now) || null : null;
+    const nxt = live ? left.find((r) => r !== cur) || null : sched[0];
     const meal = (data.meals || []).find((r) => r.Date === D) || {};
     const eaten = (data.food || []).filter((r) => r.Date === t);
     const cal = eaten.reduce((s, r) => s + (num(r['Calories (est.)']) || 0), 0);
@@ -231,9 +236,9 @@
       status = 'Tomorrow, ' + nice(tm) + ': ' + (session ? (restDay ? 'a rest day' : session + ' day') : 'no workout planned') +
         (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (bigBlocks.length ? ', ' + plural(bigBlocks.length, 'big thing', 'big things') : '') + '.';
     } else if (part === 'morning' || part === 'night') {
-      status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. First up: ' + at(cur || nxt) : '') + '.';
+      status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (cur || nxt ? (cur ? '. Now: ' : '. Up next: ') + at(cur || nxt) : '') + '.';
     } else if (part === 'day') {
-      const past = sched.filter((r) => mins(r.End || r.Start) <= now).length;
+      const past = sched.length - left.length;
       status = (sched.length ? past + ' of ' + sched.length + ' blocks behind you' : 'An open afternoon') + (nxt ? '. Next: ' + at(nxt) : '. Nothing else planned') + '.';
     } else {
       status = (left.length ? plural(left.length, 'thing', 'things') + ' left tonight' + (nxt ? ', next ' + at(nxt) : '') : 'Today is done') + '.';
@@ -244,6 +249,7 @@
     const hero = $('today-hero');
     if (focus === 'tomorrow') {
       hero.hidden = false;
+      hero.classList.remove('day');
       const items = bigBlocks.map((r) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null)))
         .concat(dueOn.map((r) => el('li', null, el('span', { class: 't', text: 'Due' }), el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 140) }) : null))))
         .concat(meal['Cooking to-do today'] ? [el('li', null, el('span', { class: 't', text: 'Kitchen' }), el('span', { class: 'grow', text: meal['Cooking to-do today'] }))] : []);
@@ -252,24 +258,33 @@
         el('h2', { text: session ? (restDay ? 'Rest day' : session + ' day') : 'No workout planned' }),
         items.length ? el('ul', { class: 'list plan' }, ...items) : el('p', { class: 'muted', text: sched.length ? 'Nothing big: a routine day.' : 'Tomorrow’s plan is drafted at 5:07 PM.' }),
         meal.Breakfast ? el('p', { class: 'muted' }, 'Breakfast: ' + meal.Breakfast) : null].filter(Boolean));
-    } else if (part === 'morning' || part === 'night') {
+    } else {
+      // Your day: the block you're in (or the next one) is the headline; it rotates as blocks finish or get marked done
       hero.hidden = false;
-      const first = cur || nxt;
+      const lead = cur || nxt;
+      const until = (m) => { const d = m - now; return d < 60 ? 'in ' + d + ' min' : 'in ' + Math.floor(d / 60) + ' h' + (d % 60 ? ' ' + (d % 60) + ' min' : ''); };
+      const span = (r) => r.Start + (r.End ? '–' + r.End : '');
+      const travel = (r) => /travel/i.test(r.Kind || '') || /^(drive|leave)/i.test(r.Block || '');
+      const leadKick = !lead ? 'Your day' : lead === cur ? 'Now' + (lead.End ? ' · until ' + lead.End : '') : (travel(lead) ? 'Up next · leave ' : 'Up next · ') + until(mins(lead.Start));
+      const how = lead && lead.How ? String(lead.How).split('\n').filter(Boolean) : [];
+      const after = left.filter((r) => r !== lead).slice(0, 2);
+      const pastN = sched.length - left.length;
+      hero.classList.add('day');
       hero.replaceChildren(...[
-        el('p', { class: 'kick', text: 'Your day' }),
-        el('h2', { text: session ? (restDay ? 'Rest day' : session) + (done ? ' ✓' : '') : 'No workout today' }),
-        el('p', { class: 'muted', text: [est ? est + ' min' : '', goalD ? 'about ' + goalD.toLocaleString() + ' kcal' : '', sched.length ? plural(sched.length, 'block', 'blocks') + ' planned' : ''].filter(Boolean).join(' · ') }),
-        first ? el('p', null, el('b', { text: (cur ? 'Now: ' : 'First: ') }), at(first)) : null,
-        meal.Breakfast ? el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast) : null].filter(Boolean));
-    } else hero.hidden = true;
+        el('p', { class: 'kick', text: leadKick }),
+        lead ? el('p', { class: 'up' }, lead.Block.replace(/\s*✓.*$/, '')) : el('p', { class: 'up', text: sched.length ? 'That’s the plan done' : 'Nothing planned' }),
+        lead ? el('p', { class: 'when' }, span(lead) + (lead['What to do'] ? ' · ' + lead['What to do'] : '')) : null,
+        how.length ? el('ul', { class: 'how' }, ...how.slice(0, 5).map((s) => el('li', { text: s }))) : null,
+        lead && safeUrl(lead.Link) ? el('p', null, el('a', { class: 'btn small', href: safeUrl(lead.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null,
+        after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), r.Block)))) : null,
+        el('p', { class: 'muted small' }, [
+          sched.length ? pastN + ' of ' + sched.length + ' blocks behind you' : '',
+          session ? (restDay ? 'Rest day' : session) + (done ? ' ✓' : '') : '',
+          goalD ? (cal ? Math.round(cal).toLocaleString() + ' of ' : 'about ') + goalD.toLocaleString() + ' kcal' : ''].filter(Boolean).join(' · '))].filter(Boolean));
+    }
 
-    // now / next: only while today is still running
-    const card = (label, r, on) => el('div', { class: 'card' + (on ? ' on' : '') },
-      el('p', { class: 'kick', text: label }),
-      el('div', { class: 'b', text: r ? r.Block : (label === 'Now' ? 'Free time' : 'Nothing else planned') }),
-      el('div', { class: 'w' }, r ? r.Start + (r.End ? '–' + r.End : '') + (r['What to do'] ? ' · ' + r['What to do'] : '') : (label === 'Now' ? 'No block right now.' : 'The rest of today is open.'),
-        r && safeUrl(r.Link) ? el('span', null, ' ', el('a', { href: safeUrl(r.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null));
-    $('nownext').replaceChildren(...(live && part !== 'morning' && left.length ? [card('Now', cur, true), card('Next', nxt, false)] : live && part === 'morning' && cur ? [card('Now', cur, true), card('Next', nxt, false)] : []));
+    // the Your day card above carries now and next
+    $('nownext').replaceChildren();
 
     $('needs-title').textContent = focus === 'tomorrow' ? 'Due by tomorrow' : 'Needs you';
     fill('today-todos', needs.map(todoRow), focus === 'tomorrow' ? 'Nothing due tomorrow.' : 'Nothing due today or tomorrow. Everything else is on Home.');
@@ -321,7 +336,7 @@
     $('plan-title').textContent = focus === 'tomorrow' ? 'Tomorrow hour by hour' : 'Hour by hour';
     const fold = $('plan-fold');
     if (fold.dataset.part !== part + focus) { fold.open = part === 'morning' && focus === 'today'; fold.dataset.part = part + focus; }
-    fill('today-plan', sched.map((r) => el('li', { class: live && mins(r.End || r.Start) < now ? 'past' : r === cur ? 'cur' : '' },
+    fill('today-plan', sched.map((r) => el('li', { class: behind(r) ? 'past' : r === (cur || nxt) && live ? 'cur' : '' },
       el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null))),
       focus === 'tomorrow' ? 'Tomorrow’s plan arrives with the 4:51 PM check (calendar) and the 6:51 AM run.' : 'No plan for today yet. The 6:51 AM run builds it.');
   }
@@ -659,7 +674,7 @@
   $('sys-btn').addEventListener('click', () => go('system', true));
   document.querySelectorAll('.proj-seg button').forEach((b) => b.addEventListener('click', () => go(b.dataset.proj, true)));
   document.querySelectorAll('#today-seg button').forEach((b) => b.addEventListener('click', () => { focusPick = b.dataset.focus; focusPickedAt = Date.now(); if (data) renderToday(); }));
-  setInterval(() => { if (data && document.visibilityState === 'visible') renderToday(); }, 5 * 60000);
+  setInterval(() => { if (data && document.visibilityState === 'visible' && !householdOnly()) renderToday(); }, 60000);
   $('refresh').addEventListener('click', () => load(true));
   $('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
