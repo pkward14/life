@@ -99,3 +99,7 @@ ol.steps li::before {
 hr { border: 0; border-top: 1px solid var(--hairline); margin: 64px 0 24px; }
 footer { padding: 0 0 64px; color: var(--bark-muted); font-size: 14px; }
 footer nav a { margin-right: 16px; }
+
+figure.phone { margin: 24px auto; width: min(340px, 92%); border-radius: 40px; padding: 10px; background: #2B2620; box-shadow: 0 12px 32px rgba(43,38,32,.18); }
+figure.phone img { display: block; width: 100%; border-radius: 30px; }
+figure.phone + figcaption, .shotcap { text-align: center; color: var(--bark-muted); font-size: 14px; margin: 8px 0 0; }
