@@ -3,8 +3,15 @@
   'use strict';
   const POLL_MS = 60 * 1000;
   const BUILD = '24'; // bump with version.txt on every release
+  // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
+  // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
+  // check (the page only changes when the owner says "update Life"), and nothing loads from anyone else's site.
+  const HOSTED = !!(window.LIFE_HOSTED && window.google && google.script && google.script.run);
+  const rpc = (fn, ...args) => new Promise((res, rej) => google.script.run
+    .withSuccessHandler(res)
+    .withFailureHandler((e) => rej(e instanceof Error ? e : new Error(String((e && e.message) || e))))[fn](...args));
   // New release published? Reload onto it (a fresh URL skips any cached copy).
-  const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
+  const checkVersion = () => HOSTED ? Promise.resolve() : fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
     .catch(() => {});
   const $ = (id) => document.getElementById(id);
@@ -25,10 +32,10 @@
     if (standalone) history.replaceState(null, '', location.pathname + location.search); else installHint = true;
   }
   hash.forEach((v, k) => { if (/^f\.[A-Z]{1,4}$/.test(k) && v) store.set('life.feed.' + k.slice(2), v); });
-  const conn = () => ({ url: store.get('life.url'), key: store.get('life.key') });
+  const conn = () => HOSTED ? { url: 'hosted', key: window.LIFE_HOSTED.key || '' } : { url: store.get('life.url'), key: store.get('life.key') };
   // The Coach (at coach/) shares this origin: keep its Sync URL pointed at the same backend.
   const linkCoach = () => {
-    const c = conn(); if (!c.url || !c.key) return;
+    const c = conn(); if (HOSTED || !c.url || !c.key) return;
     try {
       const s = JSON.parse(store.get('coachSettings') || '{}');
       const want = c.url + '?k=' + encodeURIComponent(c.key);
@@ -68,13 +75,13 @@
     if (!url || !key) return showSetup();
     if (inflight) return inflight;
     $('fresh').textContent = 'Updating…';
-    inflight = fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' })
-      .then((r) => r.json())
+    inflight = (HOSTED ? rpc('lifeRead', key)
+      : fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key) + '&api=1', { cache: 'no-store' }).then((r) => r.json()))
       .then((j) => {
         if (j.error === 'denied') {
           const n = +(store.get('life.denied') || 0) + 1; store.set('life.denied', String(n));
           if (n < 3) throw new Error('the backend refused this device’s key (try ' + n + ' of 3)');
-          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup('This device’s key was switched off or replaced. Paste your new setup link.'); return;
+          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup(HOSTED ? 'This link’s key was switched off or replaced. Ask your Claude: “Make a new Life link for this phone.”' : 'This device’s key was switched off or replaced. Paste your new setup link.'); return;
         }
         store.del('life.denied');
         if (j.error) throw new Error(j.error);
@@ -102,7 +109,7 @@
     await Promise.all(members.map(async (m) => {
       const key = store.get('life.feed.' + m.Code); if (!key) { got[m.Code] = { person: m.Person, state: 'needs key' }; return; }
       try {
-        const j = await fetch(m.Backend + (m.Backend.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' }).then((r) => r.json());
+        const j = await fetch(m.Backend + (m.Backend.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key) + '&api=1', { cache: 'no-store' }).then((r) => r.json());
         if (j.error) throw new Error(j.error);
         const tag = (r) => Object.assign(r, { _from: m.Person, Visibility: 'Household' });
         got[m.Code] = { person: m.Person, state: 'ok', at: j.at, admin: (j.admin || []).filter((r) => String(r.Visibility || '').toLowerCase() !== 'private').map(tag), projects: (j.projects || []).filter((r) => String(r.Visibility || '').toLowerCase() !== 'private').map(tag) };
@@ -114,6 +121,7 @@
 
   async function post(body) {
     const { url, key } = conn();
+    if (HOSTED) { const t = String(await rpc('lifeWrite', key, JSON.stringify(body))); if (!/^ok/.test(t)) throw new Error(t); return t; }
     const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
     const t = await r.text();
     if (!/^ok/.test(t)) throw new Error(t);
@@ -136,7 +144,7 @@
     if (push) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
   }
-  function showSetup(note) { if (note) $('setup-note').textContent = note; document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
+  function showSetup(note) { if (note) $('setup-note').textContent = note; if (HOSTED) { $('setup-form').hidden = true; if (!note) $('setup-note').textContent = 'This link has no key. Ask your Claude: “Make a new Life link for this phone.”'; } document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
@@ -682,10 +690,10 @@
     } catch (e) { $('lock-state').textContent = 'Couldn’t set up the lock on this device (' + (e.name || 'error') + ').'; }
   }
   function lockState() {
-    const ok = !!(window.PublicKeyCredential && navigator.credentials);
+    const ok = !HOSTED && !!(window.PublicKeyCredential && navigator.credentials);
     $('lock-toggle').hidden = !ok;
     $('lock-toggle').textContent = lockOn() ? 'Turn off the lock' : 'Turn on Face ID lock';
-    $('lock-state').textContent = !ok ? 'This browser can’t do Face ID or Touch ID.' : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
+    $('lock-state').textContent = !ok ? (HOSTED ? 'Protected by your phone’s own lock. Keep your Life link to yourself.' : 'This browser can’t do Face ID or Touch ID.') : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
   }
   $('unlock').addEventListener('click', unlock);
   $('lock-toggle').addEventListener('click', toggleLock);
@@ -732,5 +740,6 @@
   setInterval(() => { if (document.visibilityState === 'visible' && conn().url) load(); }, POLL_MS);
   setInterval(freshLine, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn().url && Date.now() - last > 20000) load(); });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (HOSTED) { const c = $('coach-link'); if (c) c.hidden = true; const f = $('forget'); if (f) f.hidden = true; }
+  if (!HOSTED && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
