@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '28'; // bump with version.txt on every release
+  const BUILD = '29'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -324,6 +324,28 @@
       focus === 'tomorrow' ? 'Tomorrow’s plan arrives with the 4:51 PM check (calendar) and the 6:51 AM run.' : 'No plan for today yet. The 6:51 AM run builds it.');
   }
 
+  // Pantry on Home: what's running low first, then what's coming, then what's in stock
+  function renderPantry() {
+    const pan = (data.pantry || []).filter((r) => r.Item);
+    const card = $('home-pantry-card'); if (!card) return;
+    const short = (s) => String(s).replace(/\s*\(.*?\)/g, '').split(',')[0].replace(/^365 (organic )?/i, '').trim();
+    const qty = (r) => [r.Quantity, r.Unit].filter(Boolean).join(' ');
+    const low = pan.filter((r) => r.Status === 'Low' || r.Status === 'Out');
+    const coming = pan.filter((r) => r.Status === 'On order');
+    const have = pan.filter((r) => r.Status === 'In stock');
+    const t = todayIso();
+    const reorder = (data.meals || []).find((m) => m.Date >= t && /reorder/i.test(m['Cooking to-do today'] || ''));
+    const bought = pan.map((r) => r.Bought).filter(Boolean).sort().pop();
+    $('home-pantry-note').textContent = [pan.length ? plural(have.length, 'thing', 'things') + ' in stock' : '', bought ? 'last delivery ' + nice(bought) : '', reorder ? 'next reorder ' + nice(reorder.Date) : ''].filter(Boolean).join(' · ');
+    const group = (label, rows, cls) => rows.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...rows.map((r) =>
+      el('li', null, el('span', { class: 'grow' }, short(r.Item), qty(r) ? el('span', { class: 'sub', text: qty(r) }) : null), el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: r.Status }))))] : [];
+    const nodes = [].concat(
+      group('Running low', low, 'warn'),
+      group('On the way', coming, ''),
+      have.length ? [el('p', { class: 'kick pantry-k', text: 'In stock' }), el('div', { class: 'chips' }, ...have.map((r) => el('span', { class: 'chip ok', title: r.Item + (qty(r) ? ' · ' + qty(r) : '') }, el('i'), short(r.Item))))] : []);
+    $('home-pantry').replaceChildren(...(nodes.length ? nodes : [el('p', { class: 'muted', text: 'Pantry is empty. Tell Claude what you bought, or it fills in from the next grocery order.' })]));
+  }
+
   function renderHome() {
     document.querySelectorAll('#home-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.who === whoFilter)));
     const admin = (data.admin || []).concat(fromFeeds('admin')).filter(whoOk), projects = (data.projects || []).concat(fromFeeds('projects')).filter(whoOk);
@@ -337,6 +359,7 @@
     fill('home-todos', open.map(todoRow), 'No open to-dos.');
     fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 160) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing waiting.');
     fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
+    renderPantry();
   }
 
   const kpi = (label, value, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('div', { class: 'k', text: label }), el('div', { class: 'v', text: value }), sub ? el('div', { class: 'sub', text: sub }) : null);

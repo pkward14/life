@@ -167,3 +167,6 @@ body.locked .app { visibility: hidden; }
 .icon-btn.gear[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .icon-btn.gear .dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .proj-seg { justify-self: start; }
+.pantry-k { margin-top: 12px; }
+#home-pantry .pantry-k:first-child { margin-top: 0; }
+#home-pantry .chips { margin-top: 4px; }
