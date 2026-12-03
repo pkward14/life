@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '39'; // bump with version.txt on every release
+  const BUILD = '40'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -784,7 +784,10 @@
   $('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const inp = $('add-text'), text = inp.value.trim(); if (!text) return;
-    const now = $('add-now').checked, priv = !householdOnly() && $('add-private').checked;
+    // A statement about the person (a meal, a weigh-in, the pantry) is raw capture, not a shared to-do:
+    // it keeps to their own private sheet until a routine files it where it belongs.
+    const STATEMENT = /^(i |we |my |had |ate |drank |finished |used the last|we'?re out|out of |ran out|weigh[- ]?in|waist|weight |bodyfat|body fat|note that|journal:|felt |slept )/i;
+    const now = $('add-now').checked, priv = !householdOnly() && ($('add-private').checked || STATEMENT.test(text));
     inp.disabled = true;
     try {
       await post({ action: 'todo', text, now, private: priv, due: now ? todayIso() : '' });
