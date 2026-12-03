@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '22'; // bump with version.txt on every release
+  const BUILD = '23'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -127,7 +127,7 @@
   }
 
   // ---------- screens ----------
-  const SCREENS = ['today', 'home', 'money', 'body', 'book', 'system'];
+  const SCREENS = ['today', 'home', 'money', 'body', 'book', 'business', 'system'];
   function go(name, push) {
     if (push && installHint) { installHint = false; $('banner').hidden = true; }
     if (!SCREENS.includes(name)) name = 'today';
@@ -153,7 +153,7 @@
     document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = hh && !['home', 'money'].includes(b.dataset.go); });
     $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
     if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
-    if (!hh) { renderToday(); renderBody(); renderBook(); renderSystem(); }
+    if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderSystem(); }
     renderHome(); renderMoney();
   }
 
@@ -463,6 +463,42 @@
     $('book-next').textContent = n ? (n['As written'] || n.Item || n.Issue || Object.values(n).find((v) => typeof v === 'string' && v.length > 20) || '') : 'Nothing open. Only parked items remain.';
     $('book-where').textContent = n ? n.list + ' ' + (n['#'] || '') + (n.Page ? ' · page ' + n.Page : '') : '';
     fill('book-lists', ORDER.map((l) => { const c = open.filter((r) => r.list === l).length; return el('li', null, el('span', { class: 'grow', text: l }), el('span', { class: 'pill' + (c ? ' warn' : ' ok'), text: c ? c + ' open' : 'clear' })); }));
+  }
+
+
+  // ---------- Business: the Life kit business (PK only; read from the Life - Business workbook) ----------
+  function renderBusiness() {
+    const owners = (data.bizOwners || []).filter((r) => r.Order);
+    const live = owners.filter((r) => !String(r.Refund || '').trim());
+    const weekly = (data.bizWeekly || []).filter((r) => r['Week of']);
+    const ads = (data.bizAds || []).filter((r) => r['Ad ID']);
+    const testers = (data.bizTesters || []).filter((r) => r.Tester);
+    const wait = (data.bizWaitlist || []).filter((r) => r.Email);
+    const revenue = live.reduce((s, r) => s + (num(r['Paid ($)']) || 0), 0);
+    const t = todayIso(), wk = addDays(t, -6);
+    const thisWeek = live.filter((r) => String(r.Issued || '').slice(0, 10) >= wk);
+    const passed = testers.filter((r) => /^n/i.test(r['Needed help?'] || '') && (num(r['Minutes to Today screen']) || 99) <= 15 && /^y/i.test(r['Using it weekly?'] || ''));
+    const lastWk = weekly[weekly.length - 1];
+    const cps = lastWk ? num(lastWk['Cost per sale ($)']) : null;
+    $('biz-status').textContent = owners.length
+      ? plural(live.length, 'owner', 'owners') + ', ' + short(revenue) + ' in sales; ' + plural(thisWeek.length, 'sale', 'sales') + ' in the last 7 days.'
+      : 'Pre-launch: ' + passed.length + ' of 5 testers through setup alone, ' + plural(wait.length, 'person', 'people') + ' on the waitlist.';
+    const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
+    $('biz-next').textContent = todos[0] ? 'Next: ' + todos[0].Item + (todos[0].Due ? ' (' + nice(todos[0].Due) + ')' : '') : '';
+    put('biz-kpis',
+      kpi('Owners', String(live.length), owners.length - live.length ? (owners.length - live.length) + ' refunded' : null),
+      kpi('Sales', short(revenue), thisWeek.length ? '+' + thisWeek.length + ' this week' : null),
+      kpi('Cost per sale', cps != null ? '$' + Math.round(cps) : '—', 'target $45', cps != null && cps > 45 ? 'warn' : ''),
+      kpi('Waitlist', String(wait.length)),
+      kpi('Testers passed', passed.length + ' of 5', 'launch needs 4', passed.length >= 4 ? '' : 'warn'));
+    fill('biz-testers', testers.map((r) => { const ok = passed.includes(r); return el('li', null, el('span', { class: 'grow' }, r.Tester, el('span', { class: 'sub', text: r['Where they stalled'] ? 'Stalled: ' + r['Where they stalled'] : (r['Install date'] ? 'Installed ' + nice(r['Install date']) : 'Not installed yet') })), el('span', { class: 'pill' + (ok ? ' ok' : r['Install date'] ? ' warn' : ''), text: ok ? 'passed' : r['Install date'] ? (r['Minutes to Today screen'] ? r['Minutes to Today screen'] + ' min' : 'tried') : 'to do' })); }), 'No testers yet. Add them on the Testers tab.');
+    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'No open business to-dos.');
+    const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Licenses sold']) || 0 }));
+    if (pts.length >= 2) { put('biz-trend', lineChart(pts, { label: 'Licenses sold per week' })); $('biz-trend-note').textContent = 'Licenses sold per week, last ' + pts.length + ' weeks.'; }
+    else { put('biz-trend'); $('biz-trend-note').textContent = 'The weekly chart starts after launch.'; }
+    const ranked = ads.filter((r) => r.Status !== 'Paused').sort((a, b) => (num(a['Cost per sale ($)']) || 1e9) - (num(b['Cost per sale ($)']) || 1e9));
+    fill('biz-ads', ranked.slice(0, 6).map((r) => { const c = num(r['Cost per sale ($)']); return el('li', null, el('span', { class: 'grow' }, r['Ad ID'] + ' · ' + (r.Persona || ''), el('span', { class: 'sub', text: (r.Hook || '').slice(0, 90) })), el('span', { class: 'pill' + (c == null ? '' : c <= 45 ? ' ok' : ' warn'), text: c == null ? (r.Status || 'new') : '$' + Math.round(c) + '/sale' })); }), 'Ads start at launch.');
+    fill('biz-owners', owners.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, r.Name || r['Receipt email'], el('span', { class: 'sub', text: (r.Product || '') + (r.Source ? ' · ' + r.Source : '') })), el('span', { class: 'pill' + (String(r.Refund || '').trim() ? ' bad' : ''), text: String(r.Refund || '').trim() ? 'refunded' : nice(String(r.Issued || '').slice(0, 10)) }))), 'No owners yet.');
   }
 
   // ---------- system ----------

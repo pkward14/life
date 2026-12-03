@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -127,6 +127,22 @@
     <div class="card"><h2>Open by list</h2><ul class="list" id="book-lists"></ul></div>
   </section>
 
+  <!-- BUSINESS -->
+  <section class="screen" id="business" data-title="Business" hidden>
+    <p class="status" id="biz-status">—</p>
+    <p class="next" id="biz-next">—</p>
+    <div class="kpis" id="biz-kpis"></div>
+    <div class="grid2">
+      <div class="card"><h2>Launch gate: testers</h2><ul class="list" id="biz-testers"></ul></div>
+      <div class="card"><h2>Business to-dos</h2><ul class="list" id="biz-todos"></ul></div>
+    </div>
+    <div class="card"><h2>Sales by week</h2><div id="biz-trend"></div><p class="muted small" id="biz-trend-note"></p></div>
+    <div class="grid2">
+      <div class="card"><h2>Ads, best first</h2><ul class="list" id="biz-ads"></ul></div>
+      <div class="card"><h2>Latest owners</h2><ul class="list" id="biz-owners"></ul></div>
+    </div>
+  </section>
+
   <!-- SYSTEM -->
   <section class="screen" id="system" data-title="System" hidden>
     <p class="status" id="sys-status">—</p>
@@ -173,9 +189,10 @@
     <button type="button" data-go="money">Money</button>
     <button type="button" data-go="body">Body</button>
     <button type="button" data-go="book">Book</button>
+    <button type="button" data-go="business">Business</button>
     <button type="button" data-go="system">System<span class="dot" id="sys-dot" hidden></span></button>
   </nav>
 </div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
