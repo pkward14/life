@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '12'; // bump with version.txt on every release
+  const BUILD = '13'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -16,9 +16,13 @@
 
   // ---------- connection ----------
   const hash = new URLSearchParams(location.hash.slice(1));
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  let installHint = false;
   if (hash.get('u') && hash.get('k')) {
     store.set('life.url', hash.get('u')); store.set('life.key', hash.get('k'));
-    history.replaceState(null, '', location.pathname + location.search);
+    // In a browser tab, keep the setup link in the address bar so "Add to Home Screen" / "Add to Dock"
+    // saves an icon that opens already connected (installed apps keep their own storage). Installed: tidy it away.
+    if (standalone) history.replaceState(null, '', location.pathname + location.search); else installHint = true;
   }
   const conn = () => ({ url: store.get('life.url'), key: store.get('life.key') });
   // The Coach (at coach/) shares this origin: keep its Sync URL pointed at the same backend.
@@ -68,7 +72,7 @@
       .then((j) => {
         if (j.error) throw new Error(j.error);
         data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
-        $('banner').hidden = true;
+        $('banner').hidden = !installHint;
         render();
       })
       .catch((err) => {
@@ -96,6 +100,7 @@
   // ---------- screens ----------
   const SCREENS = ['today', 'home', 'money', 'body', 'book', 'system'];
   function go(name, push) {
+    if (push && installHint) { installHint = false; $('banner').hidden = true; }
     if (!SCREENS.includes(name)) name = 'today';
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
     document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== name) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
@@ -420,11 +425,19 @@
   });
   $('setup-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    store.set('life.url', $('setup-url').value.trim()); store.set('life.key', $('setup-key').value.trim()); linkCoach();
+    const raw = $('setup-url').value.trim(), link = raw.includes('#') ? new URLSearchParams(raw.split('#')[1]) : null;
+    if (link && link.get('u') && link.get('k')) { store.set('life.url', link.get('u')); store.set('life.key', link.get('k')); }
+    else { store.set('life.url', raw); store.set('life.key', $('setup-key').value.trim()); }
+    linkCoach();
     $('tabs').hidden = false; go('today', true); load(true);
   });
   $('forget').addEventListener('click', () => { store.del('life.url'); store.del('life.key'); store.del('life.cache'); data = null; showSetup(); });
 
+  if (installHint) {
+    const mac = /Macintosh/.test(navigator.userAgent) && !('ontouchend' in document);
+    alertBanner(mac ? 'Connected. To get the Life icon: in Safari choose File → Add to Dock (in Chrome: ⋮ → Cast, save and share → Install page as app). Do it now, before switching screens.'
+      : 'Connected. To get the Life icon: tap Share, then Add to Home Screen. Do it now, before switching screens.');
+  }
   const start = (location.hash || '').slice(1);
   if (conn().url) { go(SCREENS.includes(start) ? start : 'today', false); if (data) render(); load(); } else showSetup();
   setInterval(() => { if (document.visibilityState === 'visible' && conn().url) load(); }, POLL_MS);

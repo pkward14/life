@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="app">
@@ -128,10 +128,10 @@
   <section class="screen" id="setup" hidden>
     <div class="card">
       <h2>Connect the Life app</h2>
-      <p class="muted">Open the setup link Claude gave you on this device, or paste the web app URL and key here once.</p>
+      <p class="muted">Paste the setup link Claude gave you. You only do this once per device.</p>
       <form id="setup-form" class="stack">
-        <input id="setup-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" required>
-        <input id="setup-key" type="text" placeholder="Key" required>
+        <input id="setup-url" type="text" placeholder="Paste your setup link (or the web app URL)" required>
+        <input id="setup-key" type="text" placeholder="Key (not needed with a setup link)">
         <button class="btn" type="submit">Connect</button>
       </form>
     </div>
@@ -146,6 +146,6 @@
     <button type="button" data-go="system">System<span class="dot" id="sys-dot" hidden></span></button>
   </nav>
 </div>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
