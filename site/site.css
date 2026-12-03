@@ -1,0 +1,101 @@
+/* tomten site - brand book tokens */
+:root {
+  --falu-red: #801818;
+  --sage: #A7B293;
+  --oat: #E6DCCB;
+  --wool: #F4EFE6;
+  --beard: #FBF8F2;
+  --bark: #2B2620;
+  --bark-muted: #6B6257;
+  --hairline: rgba(43, 38, 32, .16);
+  --link: #801818;
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --font-display: "Fraunces", serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --wool: #2B2620;
+    --beard: #352F28;
+    --oat: #352F28;
+    --bark: #F4EFE6;
+    --bark-muted: #B5AC9F;
+    --hairline: rgba(244, 239, 230, .18);
+    --link: #E39486;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--wool);
+  color: var(--bark);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.wrap { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+a { color: var(--link); }
+
+header.top { padding: 24px 0; }
+.lockup { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--bark); width: fit-content; }
+.lockup svg { display: block; }
+.lockup b { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: -.01em; }
+
+.hero { background: var(--sage); border-radius: var(--radius-lg); padding: 64px 40px; color: #2B2620; }
+.hero h1 { font-family: var(--font-display); font-weight: 600; font-size: 40px; line-height: 1.1; letter-spacing: -.01em; margin: 0 0 16px; max-width: 18ch; }
+.hero p.lead { font-size: 18px; max-width: 54ch; margin: 0 0 24px; }
+.hero .mark { float: right; margin-left: 24px; }
+@media (max-width: 700px) {
+  .hero { padding: 40px 24px; }
+  .hero h1 { font-size: 32px; }
+  .hero .mark { display: none; }
+}
+
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: -.01em; margin: 64px 0 16px; }
+h3 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+p, li { max-width: 70ch; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; }
+.card { background: var(--beard); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 24px; }
+.card h3 { margin-top: 0; }
+.card p { margin-bottom: 0; color: var(--bark-muted); }
+
+.btn {
+  display: inline-block; background: var(--falu-red); color: #F4EFE6;
+  font-weight: 600; text-decoration: none; padding: 12px 24px;
+  border-radius: var(--radius-sm); border: 0; font-size: 16px; font-family: var(--font-sans);
+}
+.btn[aria-disabled="true"] { opacity: .55; cursor: default; }
+.chip {
+  display: inline-block; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--hairline); border-radius: 999px; padding: 4px 12px;
+  color: var(--bark-muted); background: var(--beard);
+}
+
+.price-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; }
+.price { background: var(--beard); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 24px; }
+.price .amount { font-family: var(--font-display); font-weight: 600; font-size: 40px; }
+.price ul { padding-left: 20px; margin: 16px 0 0; color: var(--bark-muted); }
+
+blockquote.promise {
+  margin: 24px 0; padding: 24px; background: var(--oat);
+  border-radius: var(--radius-md); border: 0;
+}
+blockquote.promise p:first-child { font-family: var(--font-display); font-weight: 600; font-size: 20px; margin-top: 0; }
+
+ol.steps { counter-reset: s; list-style: none; padding: 0; }
+ol.steps li { counter-increment: s; margin: 16px 0; padding-left: 44px; position: relative; }
+ol.steps li::before {
+  content: counter(s); position: absolute; left: 0; top: 0;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--falu-red); color: #F4EFE6;
+  display: grid; place-items: center; font-weight: 600; font-size: 14px;
+}
+
+.faq dt { font-weight: 600; margin-top: 24px; }
+.faq dd { margin: 8px 0 0; color: var(--bark-muted); max-width: 70ch; }
+
+hr { border: 0; border-top: 1px solid var(--hairline); margin: 64px 0 24px; }
+footer { padding: 0 0 64px; color: var(--bark-muted); font-size: 14px; }
+footer nav a { margin-right: 16px; }
