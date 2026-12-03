@@ -105,3 +105,21 @@ a { color: var(--accent); }
 #today-wrap-list li.todo { padding-left: 34px; }
 .add { flex-wrap: wrap; }
 .add input[type=text] { flex: 1 1 100%; }
+
+.kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.kpi .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.kpi .v { font-size: 22px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .sub { font-size: 12px; color: var(--muted); }
+.kpi.warn .v { color: var(--warn); }
+.chart { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--line); }
+.chart .tick { fill: var(--muted); font-size: 11px; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart .line2 { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.chart .dot { fill: var(--accent); }
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.bar .bt { height: 10px; background: var(--tint); border-radius: 5px; overflow: hidden; }
+.bar .bt i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.bar .bv { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }

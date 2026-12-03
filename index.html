@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="app">
@@ -71,8 +71,14 @@
   <section class="screen" id="money" data-title="Money" hidden>
     <p class="status" id="money-status">—</p>
     <p class="next" id="money-next">—</p>
-    <div class="card"><h2>Charging in the next 14 days</h2><ul class="list" id="money-charges"></ul></div>
-    <div class="card"><h2>Accounts</h2><ul class="list" id="money-accounts"></ul></div>
+    <div class="kpis" id="money-kpis"></div>
+    <div class="card"><h2>Invested at Morgan Stanley, by month</h2><div id="money-trend"></div><p class="muted small" id="money-trend-note"></p></div>
+    <div class="card"><h2>Spending this month</h2><div id="money-spend"></div></div>
+    <div class="grid2">
+      <div class="card"><h2>Charging in the next 14 days</h2><ul class="list" id="money-charges"></ul></div>
+      <div class="card"><h2>Credit cards</h2><ul class="list" id="money-cards"></ul></div>
+    </div>
+    <details class="card fold"><summary>All accounts</summary><ul class="list" id="money-accounts"></ul></details>
   </section>
 
   <!-- BODY -->
@@ -112,12 +118,19 @@
     <p class="status" id="sys-status">—</p>
     <div class="chips" id="sys-sources"></div>
     <div class="card"><h2>Runs, last 24 hours</h2><ul class="list" id="sys-runs"></ul></div>
+    <div class="kpis" id="sys-kpis"></div>
+    <div class="grid2">
+      <div class="card"><h2>Where time is lost</h2><p class="muted small">Snags by kind, with the minutes they cost. Fix the top bar first.</p><div id="sys-pareto"></div></div>
+      <div class="card"><h2>Hotspots</h2><p class="muted small">Features with the most snags.</p><div id="sys-hot"></div></div>
+    </div>
+    <div class="card"><h2>Scheduled work</h2><ul class="list" id="sys-adapters"></ul></div>
     <div class="card"><h2>Health indicators</h2><p class="muted small">Each chart shows the daily value with its average and natural limits (average ± 2.66 × average moving range). A point outside the limits, or 7 in a row on one side, is a real change. Limits appear after 15 days.</p><div id="sys-health"></div></div>
     <div class="grid2">
       <div class="card"><h2>Latest snags</h2><ul class="list" id="sys-friction"></ul></div>
       <div class="card"><h2>Releases</h2><ul class="list" id="sys-releases"></ul></div>
     </div>
     <div class="card"><h2>Backlog</h2><ul class="list" id="sys-backlog"></ul></div>
+    <div class="card"><h2>Who’s connected</h2><p class="muted small">Every key that reads your sheets, when it was last used, and failed attempts with a wrong key.</p><ul class="list" id="sys-access"></ul></div>
     <details class="card fold"><summary>Connection</summary>
       <p class="muted small">This app reads your sheets through your own Apps Script web app. The link and key live only on this device.</p>
       <button class="btn ghost" id="forget" type="button">Forget this device's link</button>
@@ -146,6 +159,6 @@
     <button type="button" data-go="system">System<span class="dot" id="sys-dot" hidden></span></button>
   </nav>
 </div>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

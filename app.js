@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '15'; // bump with version.txt on every release
+  const BUILD = '17'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -307,18 +307,66 @@
     fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
   }
 
+  const kpi = (label, value, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('div', { class: 'k', text: label }), el('div', { class: 'v', text: value }), sub ? el('div', { class: 'sub', text: sub }) : null);
+  const short = (n) => { const a = Math.abs(n); const t = a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'k' : Math.round(a) + ''; return (n < 0 ? '−$' : '$') + t; };
+  function lineChart(pts, opts) {
+    // pts: [{x:'2024-01-31', v:123, v2?:456}] ; one or two series, y from 0
+    const W = 640, H = 180, L = 44, R = 10, T = 10, B = 22;
+    const max = Math.max(...pts.map((p) => Math.max(p.v, p.v2 || 0))) * 1.05 || 1;
+    const X = (i) => L + (i / Math.max(1, pts.length - 1)) * (W - L - R), Y = (v) => T + (1 - v / max) * (H - T - B);
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', opts.label);
+    const add = (tag, at, txt) => { const n = document.createElementNS(NS, tag); for (const k in at) n.setAttribute(k, at[k]); if (txt != null) n.textContent = txt; svg.append(n); return n; };
+    [0, 0.5, 1].forEach((f) => { const y = Y(max / 1.05 * f); add('line', { x1: L, x2: W - R, y1: y, y2: y, class: 'grid' }); add('text', { x: L - 6, y: y + 4, 'text-anchor': 'end', class: 'tick' }, short(max / 1.05 * f)); });
+    const years = []; pts.forEach((p, i) => { const yr = p.x.slice(0, 4); if (!years.length || years[years.length - 1].yr !== yr) years.push({ yr, i }); });
+    years.forEach((y) => add('text', { x: X(y.i), y: H - 6, class: 'tick' }, y.yr));
+    if (pts.some((p) => p.v2 != null)) add('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(p.v2 || 0)).join(''), class: 'line2' });
+    add('path', { d: pts.map((p, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(p.v)).join(''), class: 'line' });
+    const last = pts[pts.length - 1]; add('circle', { cx: X(pts.length - 1), cy: Y(last.v), r: 3.5, class: 'dot' });
+    return svg;
+  }
+
   function renderMoney() {
     const bal = (data.balances || []).map((r) => ({ r, v: num(r.Balance) })).filter((x) => x.v != null);
     const total = bal.reduce((s, x) => s + x.v, 0);
     const asOf = bal.map((x) => x.r['As of']).filter(Boolean).sort().pop();
+    const sum = (f) => bal.filter(f).reduce((s, x) => s + x.v, 0);
+    const cash = sum((x) => /cash|savings/i.test(x.r.Kind || '')), invested = sum((x) => /investment|retirement/i.test(x.r.Kind || '')), cards = sum((x) => /credit/i.test(x.r.Kind || ''));
     $('money-status').textContent = bal.length ? 'Net worth ' + money(total) + (asOf ? ', as of ' + nice(asOf) : '') + '.' : 'No balances yet.';
     const t = todayIso(), end = addDays(t, 14);
     const subs = (data.subscriptions || []).filter((s) => s['Next charge'] && s['Next charge'] >= t && s['Next charge'] <= end && s.Status !== 'Cancelled').sort((a, b) => a['Next charge'].localeCompare(b['Next charge']));
     const flagged = (data.subscriptions || []).filter((s) => s.Flag || s.Status === 'Check');
     $('money-next').replaceChildren(...(flagged.length ? [document.createTextNode('Check: '), el('b', { text: flagged[0].Service }), document.createTextNode(' — ' + (flagged[0].Flag || 'marked Check'))] : [document.createTextNode('No flagged charges.')]));
+    // trend
+    const mh = (data.monthly || []).map((r) => ({ x: r['Month end'], v: num(r['Total value']), v2: num(r['Net invested']) })).filter((p) => /^\d{4}-\d{2}/.test(p.x || '') && p.v != null);
+    const yearAgo = mh.length > 12 ? mh[mh.length - 13] : null, lastM = mh[mh.length - 1];
+    const perMonth = (data.subscriptions || []).filter((s) => s.Status !== 'Cancelled').reduce((a, s) => a + (num(s['Per month']) || 0), 0);
+    put('money-kpis',
+      kpi('Cash and savings', short(cash)), kpi('Invested', short(invested)),
+      kpi('Card balances', short(cards), 'pay in full', cards < -15000 ? 'warn' : ''),
+      kpi('Subscriptions', short(perMonth) + '/mo', plural((data.subscriptions || []).filter((s) => s.Status !== 'Cancelled').length, 'service', 'services')));
+    if (mh.length > 2) {
+      put('money-trend', lineChart(mh, { label: 'Morgan Stanley total value by month' }));
+      $('money-trend-note').textContent = 'Solid: total value. Faint: money put in. The gap between them is market gains' + (lastM ? ' (' + short(lastM.v - (lastM.v2 || 0)) + ' at ' + nice(lastM.x) + ')' : '') + '.' + (yearAgo ? ' Up ' + short(lastM.v - yearAgo.v) + ' on a year ago.' : '');
+    } else { put('money-trend', el('p', { class: 'muted', text: 'No monthly history yet.' })); $('money-trend-note').textContent = ''; }
+    // spending (lights up once card transactions arrive)
+    const tx = (data.transactions || []).map((r) => ({ r, v: num(r.Amount) })).filter((x) => x.v != null && x.v < 0 && /^\d{4}-\d{2}/.test(x.r.Date || ''));
+    const ym = t.slice(0, 7), prevYm = addDays(ym + '-01', -1).slice(0, 7);
+    const thisM = tx.filter((x) => x.r.Date.slice(0, 7) === ym), prevM = tx.filter((x) => x.r.Date.slice(0, 7) === prevYm);
+    if (!tx.length) put('money-spend', el('p', { class: 'muted', text: 'Waiting for your cards. Once they’re connected through Plaid, spending by category shows here, compared with last month.' }));
+    else {
+      const byCat = {}; thisM.forEach((x) => { const c = x.r.Category || 'Other'; byCat[c] = (byCat[c] || 0) - x.v; });
+      const prevCat = {}; prevM.forEach((x) => { const c = x.r.Category || 'Other'; prevCat[c] = (prevCat[c] || 0) - x.v; });
+      const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 8), top = rows.length ? rows[0][1] : 1;
+      const spent = rows.reduce((a, r) => a + r[1], 0), before = Object.values(prevCat).reduce((a, v) => a + v, 0);
+      put('money-spend', el('p', { class: 'big', text: money(spent) + ' so far' + (before ? ' · last month ' + money(before) : '') }),
+        el('div', { class: 'bars' }, ...rows.map(([c, v]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: c }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(2, v / top * 100) + '%' })), el('span', { class: 'bv', text: money(v) + (prevCat[c] ? ' (' + money(prevCat[c]) + ')' : '') })))));
+    }
     fill('money-charges', subs.map((s) => el('li', null, el('span', { class: 'grow' }, s.Service, el('span', { class: 'sub', text: (s.Cadence || '') + (s['Billed through'] ? ' · ' + s['Billed through'] : '') })), el('span', { class: 'pill', text: nice(s['Next charge']) + (num(s.Amount) != null ? ' · ' + money(num(s.Amount)) : '') }))), 'Nothing charges in the next two weeks.');
-    fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner, x.r['Last 4']].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'No accounts yet.');
+    fill('money-cards', bal.filter((x) => /credit/i.test(x.r.Kind || '')).sort((a, b) => a.v - b.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: x.r['As of'] ? 'as of ' + nice(x.r['As of']) : '' })), el('span', { class: 'pill warn', text: money(x.v) }))), 'No cards yet.');
+    fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'No accounts yet.');
   }
+
 
   function renderBody() {
     const grid = data.todayPlan || [];
@@ -395,6 +443,34 @@
     const unknown = src.filter((r) => r['Fresh?'] === 'Unknown');
     $('sys-status').textContent = stale.length ? plural(stale.length, 'source is', 'sources are') + ' out of date: ' + stale.map((r) => r.Source).join(', ') + '.' : fresh.length ? 'All ' + fresh.length + ' scheduled sources are up to date.' : 'Waiting for the first scheduled runs to report.';
     $('sys-dot').hidden = !stale.length;
+    fill('sys-access', (data.access || []).sort((a, b) => (b.last || '').localeCompare(a.last || '')).map((a) => {
+      const bad = a.key === 'denied', today = a.today === todayIso();
+      return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key, el('span', { class: 'sub', text: 'last ' + (a.last || '—') + (today ? ' · ' + a.reads + (bad ? ' today' : ' reads today') : '') })),
+        el('span', { class: 'pill ' + (bad ? (today ? 'bad' : 'warn') : 'ok'), text: bad ? (today ? a.reads + ' today' : 'none today') : 'allowed' }));
+    }), 'Access is recorded from the next backend update.');
+    // ---- insights ----
+    const runsAll = (data.runs || []).filter((r) => r['Run ID']);
+    const fr = (data.friction || []).filter((f) => f.Kind);
+    const okRate = runsAll.length ? runsAll.filter((r) => r.Status === 'OK').length / runsAll.length : null;
+    const median = (a) => { a = a.filter((v) => v != null).sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
+    const lost = fr.reduce((a, f) => a + (num(f['Minutes lost (est.)']) || 0), 0);
+    const healthDays = new Set((data.health || []).map((h) => h.Date)).size;
+    put('sys-kpis',
+      kpi('Runs OK', okRate == null ? '—' : Math.round(okRate * 100) + '%', plural(runsAll.length, 'run', 'runs') + ' logged', okRate != null && okRate < 0.95 ? 'warn' : ''),
+      kpi('Snags', String(fr.length), lost ? lost + ' min lost (logged)' : ''),
+      kpi('Sources fresh', fresh.length + stale.length ? Math.round(fresh.length / (fresh.length + stale.length) * 100) + '%' : '—', stale.length ? plural(stale.length, 'stale', 'stale') : 'all on time', stale.length ? 'warn' : ''),
+      kpi('Baseline', Math.min(healthDays, 15) + '/15 days', healthDays >= 15 ? 'charts have limits' : 'limits after 15 days'));
+    const bars = (rows, unit) => rows.length ? el('div', { class: 'bars' }, ...rows.map(([label, v, sub]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: label }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(3, v / rows[0][1] * 100) + '%' })), el('span', { class: 'bv', text: sub })))) : el('p', { class: 'muted', text: 'Nothing logged yet.' });
+    const byKind = {}; fr.forEach((f) => { const k = f.Kind; byKind[k] = byKind[k] || { n: 0, m: 0 }; byKind[k].n++; byKind[k].m += num(f['Minutes lost (est.)']) || 0; });
+    put('sys-pareto', bars(Object.entries(byKind).map(([k, o]) => [k, o.n, o.n + (o.m ? ' · ' + o.m + ' min' : '')]).sort((a, b) => b[1] - a[1])));
+    const byFeat = {}; fr.forEach((f) => { const k = f.Feature || 'Other'; byFeat[k] = (byFeat[k] || 0) + 1; });
+    put('sys-hot', bars(Object.entries(byFeat).map(([k, n]) => [k, n, String(n)]).sort((a, b) => b[1] - a[1]).slice(0, 6)));
+    const byAd = {}; runsAll.forEach((r) => { const k = r.Adapter; (byAd[k] = byAd[k] || []).push(r); });
+    fill('sys-adapters', Object.entries(byAd).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => {
+      const ok = rs.filter((r) => r.Status === 'OK').length, mins = median(rs.map((r) => num(r['Duration (min)']))), calls = median(rs.map((r) => num(r['Tool calls'])));
+      return el('li', null, el('span', { class: 'grow' }, k, el('span', { class: 'sub', text: [plural(rs.length, 'run', 'runs'), mins != null ? 'median ' + mins + ' min' : '', calls != null ? 'median ' + calls + ' tool calls' : '', 'last ' + (rs[rs.length - 1].Started || '')].filter(Boolean).join(' · ') })),
+        el('span', { class: 'pill ' + (ok === rs.length ? 'ok' : 'warn'), text: ok + '/' + rs.length + ' OK' }));
+    }), 'No runs logged yet.');
     $('sys-sources').replaceChildren(...src.filter((r) => r['Fresh?'] !== 'n/a' || r.Status === 'Live').map((r) => el('span', { class: 'chip ' + (r['Fresh?'] === 'Fresh' ? 'ok' : r['Fresh?'] === 'Stale' ? 'bad' : r['Fresh?'] === 'Unknown' ? 'warn' : ''), title: (r.Notes || '') }, el('i'), r.Source + (r['Hours since success'] ? ' · ' + r['Hours since success'] + 'h' : r['Fresh?'] === 'Unknown' ? ' · no run yet' : ''))));
     const since = Date.now() - 24 * 3600 * 1000;
     const runs = (data.runs || []).filter((r) => r['Run ID']).filter((r) => { const d = new Date(String(r.Started).replace(' ', 'T')); return isNaN(d) || d.getTime() >= since; }).reverse();
