@@ -149,3 +149,11 @@ body.locked .app { visibility: hidden; }
 .bar.over .bv { color: var(--warn); }
 
 .section { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin: 10px 0 -4px; }
+
+/* Top-right buttons: System (gear) sits beside refresh */
+.top-btns { display: flex; gap: 8px; }
+.icon-btn.gear { position: relative; display: inline-grid; place-items: center; padding: 0; }
+.icon-btn.gear .ico { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.gear[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.icon-btn.gear .dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.proj-seg { justify-self: start; }

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '23'; // bump with version.txt on every release
+  const BUILD = '25'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -130,13 +130,17 @@
   const SCREENS = ['today', 'home', 'money', 'body', 'book', 'business', 'system'];
   function go(name, push) {
     if (push && installHint) { installHint = false; $('banner').hidden = true; }
+    if (name === 'projects') name = store.get('life.proj') || 'book';
     if (!SCREENS.includes(name)) name = 'today';
+    if (name === 'book' || name === 'business') store.set('life.proj', name);
+    const tab = name === 'book' || name === 'business' ? 'projects' : name;
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
-    document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== name) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
+    document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== tab) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
+    $('sys-btn').setAttribute('aria-pressed', String(name === 'system'));
     if (push) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
   }
-  function showSetup(note) { if (note) $('setup-note').textContent = note; document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
+  function showSetup(note) { if (note) $('setup-note').textContent = note; document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('sys-btn').hidden = true; $('fresh').textContent = 'not connected'; }
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
@@ -151,6 +155,7 @@
     if (!data) return;
     const hh = householdOnly();
     document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = hh && !['home', 'money'].includes(b.dataset.go); });
+    $('sys-btn').hidden = hh;
     $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
     if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
     if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderSystem(); }
@@ -648,6 +653,8 @@
 
   // ---------- wiring ----------
   document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.go, true)));
+  $('sys-btn').addEventListener('click', () => go('system', true));
+  document.querySelectorAll('.proj-seg button').forEach((b) => b.addEventListener('click', () => go(b.dataset.proj, true)));
   document.querySelectorAll('#today-seg button').forEach((b) => b.addEventListener('click', () => { focusPick = b.dataset.focus; focusPickedAt = Date.now(); if (data) renderToday(); }));
   setInterval(() => { if (data && document.visibilityState === 'visible') renderToday(); }, 5 * 60000);
   $('refresh').addEventListener('click', () => load(true));
@@ -668,7 +675,7 @@
     if (link && link.get('u') && link.get('k')) { store.set('life.url', link.get('u')); store.set('life.key', link.get('k')); }
     else { store.set('life.url', raw); store.set('life.key', $('setup-key').value.trim()); }
     linkCoach();
-    $('tabs').hidden = false; go('today', true); load(true);
+    $('tabs').hidden = false; $('sys-btn').hidden = false; go('today', true); load(true);
   });
   $('forget').addEventListener('click', () => { store.del('life.url'); store.del('life.key'); store.del('life.cache'); data = null; showSetup(); });
 

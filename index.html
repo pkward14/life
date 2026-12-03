@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -24,7 +24,10 @@
 <div class="app">
   <header class="top">
     <div class="brand"><b>Life</b> <span class="fresh" id="fresh" aria-live="polite">Loading…</span></div>
-    <button class="icon-btn" id="refresh" type="button" aria-label="Refresh now">↻</button>
+    <div class="top-btns">
+      <button class="icon-btn gear" id="sys-btn" type="button" aria-label="System"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span class="dot" id="sys-dot" hidden></span></button>
+      <button class="icon-btn" id="refresh" type="button" aria-label="Refresh now">↻</button>
+    </div>
   </header>
 
   <p class="banner" id="banner" hidden></p>
@@ -117,6 +120,10 @@
 
   <!-- BOOK -->
   <section class="screen" id="book" data-title="Book" hidden>
+    <div class="seg proj-seg" role="group" aria-label="Project">
+      <button type="button" data-proj="book" aria-pressed="true">Book</button>
+      <button type="button" data-proj="business" aria-pressed="false">Business</button>
+    </div>
     <p class="status" id="book-status">—</p>
     <div class="card hero">
       <p class="kick">Next to rule on</p>
@@ -129,6 +136,10 @@
 
   <!-- BUSINESS -->
   <section class="screen" id="business" data-title="Business" hidden>
+    <div class="seg proj-seg" role="group" aria-label="Project">
+      <button type="button" data-proj="book" aria-pressed="false">Book</button>
+      <button type="button" data-proj="business" aria-pressed="true">Business</button>
+    </div>
     <p class="status" id="biz-status">—</p>
     <p class="next" id="biz-next">—</p>
     <div class="kpis" id="biz-kpis"></div>
@@ -188,11 +199,9 @@
     <button type="button" data-go="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5V15h-5v5.5H5a1 1 0 0 1-1-1Z"/></svg><span class="lbl">Home</span></button>
     <button type="button" data-go="money"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M15 9.2c-.6-.9-1.7-1.4-3-1.4-1.7 0-2.9.9-2.9 2.1 0 2.9 6 1.4 6 4.3 0 1.2-1.3 2.1-3.1 2.1-1.4 0-2.6-.6-3.2-1.6M12 6v1.8M12 16.3V18"/></svg><span class="lbl">Money</span></button>
     <button type="button" data-go="body"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span class="lbl">Body</span></button>
-    <button type="button" data-go="book"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Zm0 0V20"/></svg><span class="lbl">Book</span></button>
-    <button type="button" data-go="business"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12.5" rx="2"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 13h17"/></svg><span class="lbl">Business</span></button>
-    <button type="button" data-go="system"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span class="lbl">System</span><span class="dot" id="sys-dot" hidden></span></button>
+    <button type="button" data-go="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span class="lbl">Projects</span></button>
   </nav>
 </div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
