@@ -3,3 +3,4 @@ apps-script/
 *.png
 !icons/*.png
 !coach/*.png
+dist/
