@@ -2,6 +2,11 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
+  const BUILD = '9'; // bump with version.txt on every release
+  // New release published? Reload onto it (a fresh URL skips any cached copy).
+  const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
+    .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
+    .catch(() => {});
   const $ = (id) => document.getElementById(id);
   const store = {
     get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
@@ -53,6 +58,7 @@
   try { const c = store.get('life.cache'); if (c) data = JSON.parse(c); } catch (_) {}
 
   async function load(force) {
+    checkVersion();
     const { url, key } = conn();
     if (!url || !key) return showSetup();
     if (inflight) return inflight;
