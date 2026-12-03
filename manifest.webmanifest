@@ -1,10 +1,10 @@
 {
-  "name": "Life",
+  "name": "Life, from tomten",
   "short_name": "Life",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#16181c",
-  "theme_color": "#16181c",
+  "background_color": "#A7B293",
+  "theme_color": "#2B2620",
   "icons": [
     {
       "src": "icons/icon-192.png",
