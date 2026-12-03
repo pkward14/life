@@ -16,6 +16,16 @@
     history.replaceState(null, '', location.pathname + location.search);
   }
   const conn = () => ({ url: store.get('life.url'), key: store.get('life.key') });
+  // The Coach (at coach/) shares this origin: keep its Sync URL pointed at the same backend.
+  const linkCoach = () => {
+    const c = conn(); if (!c.url || !c.key) return;
+    try {
+      const s = JSON.parse(store.get('coachSettings') || '{}');
+      const want = c.url + '?k=' + encodeURIComponent(c.key);
+      if (s.syncUrl !== want) { s.syncUrl = want; store.set('coachSettings', JSON.stringify(s)); }
+    } catch (_) {}
+  };
+  linkCoach();
 
   // ---------- helpers ----------
   const el = (tag, attrs, ...kids) => {
@@ -291,7 +301,7 @@
   });
   $('setup-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    store.set('life.url', $('setup-url').value.trim()); store.set('life.key', $('setup-key').value.trim());
+    store.set('life.url', $('setup-url').value.trim()); store.set('life.key', $('setup-key').value.trim()); linkCoach();
     $('tabs').hidden = false; go('today', true); load(true);
   });
   $('forget').addEventListener('click', () => { store.del('life.url'); store.del('life.key'); store.del('life.cache'); data = null; showSetup(); });
