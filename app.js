@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '30'; // bump with version.txt on every release
+  const BUILD = '31'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -331,6 +331,26 @@
       focus === 'tomorrow' ? 'Tomorrow’s plan arrives with the 4:51 PM check (calendar) and the 6:51 AM run.' : 'No plan for today yet. The 6:51 AM run builds it.');
   }
 
+  // Yeats on Home: what he's taking, what's coming up, what's being watched (Household Yeats tab)
+  function renderYeats() {
+    const card = $('home-yeats-card'); if (!card) return;
+    const rows = (data.yeats || []).filter((r) => r.Item);
+    card.hidden = !rows.length; if (!rows.length) return;
+    const t = todayIso();
+    const sec = (s) => rows.filter((r) => String(r.Section || '').toLowerCase() === s);
+    const meds = sec('medication').filter((r) => /active|to buy/i.test(r.Status || ''));
+    const dated = rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r['Next date'] || '') && r['Next date'] >= t && !/done|stopped|past/i.test(r.Status || ''))
+      .sort((a, b) => a['Next date'].localeCompare(b['Next date'])).slice(0, 4);
+    const issues = sec('issue').filter((r) => !/resolved/i.test(r.Status || ''));
+    const short = (s) => String(s).replace(/\s*\(.*?\)/g, '').trim();
+    const line = (r, right, cls) => el('li', null, el('span', { class: 'grow' }, short(r.Item)), el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: right }));
+    const group = (label, items) => items.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...items)] : [];
+    put('home-yeats', ...[].concat(
+      group('Coming up', dated.map((r) => line(r, nice(r['Next date']), r['Next date'] <= addDays(t, 3) ? 'warn' : ''))),
+      group('Taking now', meds.map((r) => line(r, r.Status, /buy/i.test(r.Status) ? 'warn' : ''))),
+      group('Watching', issues.map((r) => line(r, r.Status, /surgery|active/i.test(r.Status || '') ? 'warn' : '')))));
+  }
+
   // Pantry on Home: what's running low first, then what's coming, then what's in stock
   function renderPantry() {
     const pan = (data.pantry || []).filter((r) => r.Item);
@@ -366,7 +386,7 @@
     fill('home-todos', open.map(todoRow), 'No open to-dos.');
     fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 160) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing waiting.');
     fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
-    renderPantry();
+    renderPantry(); renderYeats();
   }
 
   const kpi = (label, value, sub, cls) => el('div', { class: 'kpi' + (cls ? ' ' + cls : '') }, el('div', { class: 'k', text: label }), el('div', { class: 'v', text: value }), sub ? el('div', { class: 'sub', text: sub }) : null);
