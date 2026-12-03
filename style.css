@@ -129,3 +129,10 @@ a { color: var(--accent); }
 .lock-box { text-align: center; display: grid; gap: 10px; justify-items: center; }
 .lock-box .brand b { font-family: var(--serif); font-weight: 400; font-size: 34px; }
 body.locked .app { visibility: hidden; }
+
+.bar .bt { position: relative; }
+.bar .bt .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); border-radius: 1px; }
+.bar.over .bt i { background: var(--warn); }
+.bar.over .bv { color: var(--warn); }
+
+.section { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin: 10px 0 -4px; }

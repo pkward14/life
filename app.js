@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '20'; // bump with version.txt on every release
+  const BUILD = '22'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -361,11 +361,11 @@
     const asOf = bal.map((x) => x.r['As of']).filter(Boolean).sort().pop();
     const sum = (f) => bal.filter(f).reduce((s, x) => s + x.v, 0);
     const cash = sum((x) => /cash|savings/i.test(x.r.Kind || '')), invested = sum((x) => /investment|retirement/i.test(x.r.Kind || '')), cards = sum((x) => /credit/i.test(x.r.Kind || ''));
-    $('money-status').textContent = bal.length ? 'Net worth ' + money(total) + (asOf ? ', as of ' + nice(asOf) : '') + '.' : 'No balances yet.';
+    const netLine = bal.length ? 'Net worth ' + money(total) + (asOf ? ' as of ' + nice(asOf) : '') + '.' : '';
     const t = todayIso(), end = addDays(t, 14);
     const subs = (data.subscriptions || []).filter((s) => s['Next charge'] && s['Next charge'] >= t && s['Next charge'] <= end && s.Status !== 'Cancelled').sort((a, b) => a['Next charge'].localeCompare(b['Next charge']));
     const flagged = (data.subscriptions || []).filter((s) => s.Flag || s.Status === 'Check');
-    $('money-next').replaceChildren(...(flagged.length ? [document.createTextNode('Check: '), el('b', { text: flagged[0].Service }), document.createTextNode(' — ' + (flagged[0].Flag || 'marked Check'))] : [document.createTextNode('No flagged charges.')]));
+    $('money-next').replaceChildren(document.createTextNode(netLine + ' '), ...(flagged.length ? [document.createTextNode('Check: '), el('b', { text: flagged[0].Service }), document.createTextNode(' — ' + (flagged[0].Flag || 'marked Check') + '.')] : []));
     // trend
     const mh = (data.monthly || []).map((r) => ({ x: r['Month end'], v: num(r['Total value']), v2: num(r['Net invested']) })).filter((p) => /^\d{4}-\d{2}/.test(p.x || '') && p.v != null);
     const yearAgo = mh.length > 12 ? mh[mh.length - 13] : null, lastM = mh[mh.length - 1];
@@ -391,6 +391,39 @@
       put('money-spend', el('p', { class: 'big', text: money(spent) + ' so far' + (before ? ' · last month ' + money(before) : '') }),
         el('div', { class: 'bars' }, ...rows.map(([c, v]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: c }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(2, v / top * 100) + '%' })), el('span', { class: 'bv', text: money(v) + (prevCat[c] ? ' (' + money(prevCat[c]) + ')' : '') })))));
     }
+    // ---- the joint Finances sheet ----
+    const fin = data.finances || {};
+    const rowsOf = (g, from) => (g || []).slice(from).filter((r) => r[0] && !/^total$/i.test(String(r[0]).trim()));
+    const totalOf = (g) => (g || []).find((r) => /^total$/i.test(String(r[0]).trim()));
+    const spend = rowsOf(fin.spend, 1).map((r) => ({ c: r[0], todate: num(r[4]), should: num(r[5]), over: num(r[6]) })).filter((x) => x.todate != null && x.should != null);
+    const spendT = totalOf(fin.spend);
+    $('fin-title').textContent = 'Budget pace, ' + (fin.year || '');
+    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || 'No money data yet.'; }
+    else {
+      const top = Math.max(...spend.map((x) => Math.max(x.todate, x.should))) || 1;
+      const tOver = spendT ? num(spendT[6]) : null;
+      const fixT = totalOf(fin.fixed), fOver = fixT ? num(fixT[6]) : null;
+      const over = spend.filter((x) => x.over < 0).sort((a, b) => a.over - b.over);
+      $('money-status').textContent = tOver == null ? 'Budget not readable yet.' : tOver < 0
+        ? 'Spending is ' + money(-tOver) + ' over budget pace' + (over.length ? ', mostly ' + over.slice(0, 2).map((x) => x.c.replace(/\s*\(.*\)/, '')).join(' and ') : '') + '.'
+        : 'Spending is ' + money(tOver) + ' under budget pace.';
+      put('fin-spend', tOver != null ? el('p', { class: 'big', text: 'Card spending ' + money(num(spendT[4])) + ' so far, ' + (tOver < 0 ? money(-tOver) + ' over pace' : money(tOver) + ' under pace') + '.' }) : null,
+        el('div', { class: 'bars' }, ...spend.sort((a, b) => (a.over || 0) - (b.over || 0)).map((x) => el('div', { class: 'bar' + (x.over < 0 ? ' over' : '') },
+          el('span', { class: 'bl', text: x.c }),
+          el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(2, x.todate / top * 100) + '%' }), el('b', { class: 'mark', style: 'left:' + (x.should / top * 100) + '%' })),
+          el('span', { class: 'bv', text: x.over < 0 ? money(-x.over) + ' over' : money(x.over) + ' left' })))),
+        el('p', { class: 'muted small', text: 'The tick on each bar is where you should be by now.' }));
+    }
+    fill('fin-fixed', rowsOf(fin.fixed, 1).map((r) => { const over = num(r[6]); return el('li', null, el('span', { class: 'grow' }, r[0], el('span', { class: 'sub', text: money(num(r[4]) || 0) + ' so far of ' + money(num(r[3]) || 0) + ' a year' })), el('span', { class: 'pill ' + (over < 0 ? 'warn' : 'ok'), text: over == null ? '' : over < 0 ? money(-over) + ' over pace' : money(over) + ' under' })); }), 'No fixed-cost budget found.');
+    const bh = (fin.bills || [])[0] || [], tcol = bh.length - 2, budgetRow = (fin.bills || []).find((r) => /monthly budget/i.test(r[0] || ''));
+    const budget = budgetRow ? num(budgetRow[tcol]) : null;
+    const months = (fin.bills || []).slice(1, 13).map((r) => ({ m: r[0], t: num(r[tcol]), why: r[9] })).filter((x) => x.t);
+    if (!months.length) put('fin-bills', el('p', { class: 'muted', text: 'No months filled in yet.' }));
+    else { const top = Math.max(budget || 0, ...months.map((x) => x.t));
+      put('fin-bills', el('div', { class: 'bars' }, ...months.map((x) => el('div', { class: 'bar' + (budget && x.t > budget ? ' over' : '') }, el('span', { class: 'bl', text: x.m }),
+        el('span', { class: 'bt', title: x.why || '' }, el('i', { style: 'width:' + Math.max(2, x.t / top * 100) + '%' }), budget ? el('b', { class: 'mark', style: 'left:' + (budget / top * 100) + '%' }) : null),
+        el('span', { class: 'bv', text: money(x.t) })))),
+        el('p', { class: 'muted small', text: (budget ? 'Tick: the ' + money(budget) + ' monthly budget. ' : '') + 'Last month filled in: ' + months[months.length - 1].m + '.' + (months.filter((x) => x.why).length ? ' Over-budget notes: ' + months.filter((x) => x.why).slice(-2).map((x) => x.m + ', ' + x.why).join(' · ') : '') })); }
     fill('money-charges', subs.map((s) => el('li', null, el('span', { class: 'grow' }, s.Service, el('span', { class: 'sub', text: (s.Cadence || '') + (s['Billed through'] ? ' · ' + s['Billed through'] : '') })), el('span', { class: 'pill', text: nice(s['Next charge']) + (num(s.Amount) != null ? ' · ' + money(num(s.Amount)) : '') }))), 'Nothing charges in the next two weeks.');
     fill('money-cards', bal.filter((x) => /credit/i.test(x.r.Kind || '')).sort((a, b) => a.v - b.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: x.r['As of'] ? 'as of ' + nice(x.r['As of']) : '' })), el('span', { class: 'pill warn', text: money(x.v) }))), 'No cards yet.');
     fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'No accounts yet.');

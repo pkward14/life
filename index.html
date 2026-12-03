@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -79,13 +79,19 @@
   <section class="screen" id="money" data-title="Money" hidden>
     <p class="status" id="money-status">—</p>
     <p class="next" id="money-next">—</p>
-    <div class="kpis" id="money-kpis"></div>
-    <div class="card"><h2>Invested at Morgan Stanley, by month</h2><div id="money-trend"></div><p class="muted small" id="money-trend-note"></p></div>
+    <div class="card hero"><h2 id="fin-title">Budget pace</h2><p class="muted small" id="fin-src">From the Finances sheet you and Sarah keep.</p><div id="fin-spend"></div></div>
+    <div class="grid2">
+      <div class="card"><h2>Monthly bills against budget</h2><div id="fin-bills"></div></div>
+      <div class="card"><h2>Fixed costs this year</h2><ul class="list" id="fin-fixed"></ul></div>
+    </div>
     <div class="card"><h2>Spending this month</h2><div id="money-spend"></div></div>
     <div class="grid2">
       <div class="card"><h2>Charging in the next 14 days</h2><ul class="list" id="money-charges"></ul></div>
       <div class="card"><h2>Credit cards</h2><ul class="list" id="money-cards"></ul></div>
     </div>
+    <h3 class="section">Net worth</h3>
+    <div class="kpis" id="money-kpis"></div>
+    <div class="card"><h2>Invested at Morgan Stanley, by month</h2><div id="money-trend"></div><p class="muted small" id="money-trend-note"></p></div>
     <details class="card fold"><summary>All accounts</summary><ul class="list" id="money-accounts"></ul></details>
   </section>
 
@@ -170,6 +176,6 @@
     <button type="button" data-go="system">System<span class="dot" id="sys-dot" hidden></span></button>
   </nav>
 </div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
