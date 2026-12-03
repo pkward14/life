@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '13'; // bump with version.txt on every release
+  const BUILD = '14'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -262,13 +262,25 @@
       const todaySession = field('Session') || todayWeek.Session || '';
       const todayDone = field('Done today') === 'Yes' || /done/i.test(todayWeek.Status || '');
       const openNow = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= t)));
-      const items = [
-        todaySession && !/rest/i.test(todaySession) ? [todaySession + (todayDone ? ' done' : ' not logged yet'), todayDone ? 'ok' : 'warn', todayDone ? '' : 'If you trained, tell Claude so it counts.'] : null,
-        [cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalToday ? ' of about ' + goalToday.toLocaleString() : '') : 'No food logged today', cal && goalToday && cal >= goalToday * 0.75 ? 'ok' : 'warn', dinner && !dinnerLogged && now >= mins(dinner.Start) ? 'Dinner isn’t logged yet. Tell Claude what you had.' : ''],
-        [openNow.length ? plural(openNow.length, 'to-do', 'to-dos') + ' still open for today' : 'Today’s to-dos are clear', openNow.length ? 'warn' : 'ok', openNow.length ? 'Tick them off, or tell Claude to move them.' : '']
-      ].filter(Boolean);
+      // every row here is something to do: a link to act on it, or the to-dos themselves with their tick buttons
+      const ask = (q) => 'https://claude.ai/new?q=' + encodeURIComponent(q);
+      const act = (href, label) => el('a', { class: 'btn small', href, target: href.startsWith('http') ? '_blank' : null, rel: 'noopener', text: label });
+      const status = (ok) => el('span', { class: 'state ' + (ok ? 'ok' : 'warn'), text: ok ? '✓' : '•', 'aria-label': ok ? 'done' : 'needs a look' });
+      const rows = [];
+      if (todaySession && !/rest/i.test(todaySession)) rows.push(el('li', null, status(todayDone),
+        el('span', { class: 'grow' }, todaySession + (todayDone ? ' done' : ' not logged yet'), todayDone ? null : el('span', { class: 'sub', text: 'Trained? Log it so it counts.' })),
+        todayDone ? null : act(ask('I did today’s ' + todaySession + ' workout. Log it.'), 'Log it')));
+      const foodOk = cal && goalToday && cal >= goalToday * 0.75;
+      const needDinner = dinner && !dinnerLogged && now >= mins(dinner.Start);
+      rows.push(el('li', null, status(foodOk && !needDinner),
+        el('span', { class: 'grow' }, cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalToday ? ' of about ' + goalToday.toLocaleString() : '') : 'No food logged today', needDinner ? el('span', { class: 'sub', text: 'Dinner isn’t logged yet.' }) : null),
+        needDinner || !cal ? act(ask(needDinner ? 'Log my dinner: ' : 'Log what I ate today: '), needDinner ? 'Log dinner' : 'Log food') : null));
+      rows.push(el('li', null, status(!openNow.length), el('span', { class: 'grow' }, openNow.length ? plural(openNow.length, 'to-do', 'to-dos') + ' still open' : 'Today’s to-dos are clear',
+        openNow.length ? el('span', { class: 'sub', text: 'Tick one off below, or move it to another day.' }) : null),
+        openNow.length ? act(ask('Move my open to-dos from today to tomorrow.'), 'Move to tomorrow') : null));
+      openNow.forEach((r) => rows.push(todoRow(r)));
       wrap.hidden = false;
-      fill('today-wrap-list', items.map(([txt, cls, sub]) => el('li', null, el('span', { class: 'grow' }, txt, sub ? el('span', { class: 'sub', text: sub }) : null), el('span', { class: 'pill ' + cls, text: cls === 'ok' ? 'Done' : 'Check' }))));
+      fill('today-wrap-list', rows);
     } else wrap.hidden = true;
 
     // hour by hour: open in the morning, for the chosen day

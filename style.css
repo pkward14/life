@@ -97,3 +97,9 @@ a { color: var(--accent); }
 
 .tag { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); vertical-align: 2px; }
 #home-seg { justify-self: start; }
+
+.btn.small { padding: 6px 12px; font-size: 13px; flex: none; align-self: center; }
+.state { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; margin-top: 1px; }
+.state.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.state.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+#today-wrap-list li.todo { padding-left: 34px; }
