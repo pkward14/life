@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '25'; // bump with version.txt on every release
+  const BUILD = '26'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -436,6 +436,9 @@
 
 
   function renderBody() {
+    // "Begin workout" opens PK's Workouts chat; its link lives in System > Lists (List "Link", Value "Workout chat", Meaning = URL)
+    const wl = (data.lists || []).find((r) => r.List === 'Link' && r.Value === 'Workout chat' && /^https:\/\/claude\.ai\//.test(r.Meaning || ''));
+    $('workout-link').href = wl ? wl.Meaning : 'https://claude.ai/new?q=' + encodeURIComponent('begin workout');
     const grid = data.todayPlan || [];
     const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
     const week = data.week || [];
