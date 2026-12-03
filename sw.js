@@ -1,4 +1,4 @@
-// Life app service worker: keeps the app shell available offline. Data always comes fresh from the network;
+// tomten app service worker: keeps the app shell available offline. Data always comes fresh from the network;
 // the page keeps its own last copy for offline viewing.
 const CACHE = 'life-shell-v34';
 const SHELL = ['./', './index.html', './style.css?v=28', './app.js?v=28', './manifest.webmanifest', './icons/icon-192.png'];

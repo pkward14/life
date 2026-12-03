@@ -1,11 +1,11 @@
-/* Life app: one screen per room, all read from PK's record sheets through his Apps Script web app. */
+/* tomten app: one screen per room, all read from PK's record sheets through his Apps Script web app. */
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
   const BUILD = '34'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
-  // check (the page only changes when the owner says "update Life"), and nothing loads from anyone else's site.
+  // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
   const HOSTED = !!(window.LIFE_HOSTED && window.google && google.script && google.script.run);
   const rpc = (fn, ...args) => new Promise((res, rej) => google.script.run
     .withSuccessHandler(res)
@@ -163,7 +163,7 @@
   let whoFilter = store.get('life.who') || 'all';
   const whoOk = (r) => whoFilter === 'all' || (whoFilter === 'private' ? isPrivate(r) : !isPrivate(r));
 
-  // Owner mode: a screen shows only when this person's engine sends data for it, so a Life kit owner
+  // Owner mode: a screen shows only when this person's engine sends data for it, so a tomten kit owner
   // never sees PK's Body, Book or kit-business screens, and PK sees everything his engine sends.
   const has = (name) => {
     if (!data) return true;
@@ -555,7 +555,7 @@
   }
 
 
-  // ---------- Business: the Life kit business (PK only; read from the Life - Business workbook) ----------
+  // ---------- Business: the tomten kit business (PK only; read from the tomten - Business workbook) ----------
   function renderBusiness() {
     const pk = 'bizOwners' in data;
     ['biz-testers-card', 'biz-pk-grid'].forEach((id) => { $(id).hidden = !pk; });
@@ -594,7 +594,7 @@
     fill('biz-owners', owners.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, r.Name || r['Receipt email'], el('span', { class: 'sub', text: (r.Product || '') + (r.Source ? ' · ' + r.Source : '') })), el('span', { class: 'pill' + (String(r.Refund || '').trim() ? ' bad' : ''), text: String(r.Refund || '').trim() ? 'refunded' : nice(String(r.Issued || '').slice(0, 10)) }))), 'No owners yet.');
   }
 
-  // ---------- Business for Life kit owners (their own small business, from the Business starter sheet) ----------
+  // ---------- Business for tomten kit owners (their own small business, from the Business starter sheet) ----------
   function renderOwnerBusiness() {
     const t = todayIso();
     const weekly = (data.bizWeekly || []).filter((r) => r['Week of']).sort((a, b) => String(a['Week of']).localeCompare(String(b['Week of'])));

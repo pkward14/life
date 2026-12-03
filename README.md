@@ -1,4 +1,4 @@
-# Life app
+# tomten app
 
 One home-screen app for PK's whole life system: Today, Home, Money, Body, Book and System. The Coach lives inside it at `coach/` and is opened from the Body screen.
 
@@ -15,7 +15,7 @@ The app holds no data. It reads the record sheets (Household admin, Fitness Data
 
 1. Backend: script.google.com, new project, paste `Code.gs` (private copy), Deploy > New deployment > Web app, Execute as Me, access Anyone. Copy the URL.
 2. Site: push this folder to a GitHub repository and turn on GitHub Pages for its main branch.
-3. Open `https://pkward14.github.io/life/#u=<web app URL>&k=<key>` once on each device, then Share > Add to Home Screen.
+3. Open `https://pkward14.github.io/tomten/#u=<web app URL>&k=<key>` once on each device, then Share > Add to Home Screen.
 4. In the Coach's settings, set its Sync URL to the same web app URL plus `?k=<key>`.
 
 ## Privacy
