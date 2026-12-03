@@ -1,7 +1,7 @@
 // Life app service worker: keeps the app shell available offline. Data always comes fresh from the network;
 // the page keeps its own last copy for offline viewing.
-const CACHE = 'life-shell-v23';
-const SHELL = ['./', './index.html', './style.css?v=23', './app.js?v=23', './manifest.webmanifest', './icons/icon-192.png'];
+const CACHE = 'life-shell-v24';
+const SHELL = ['./', './index.html', './style.css?v=24', './app.js?v=24', './manifest.webmanifest', './icons/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
