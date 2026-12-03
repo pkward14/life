@@ -23,10 +23,18 @@
 
   <!-- TODAY -->
   <section class="screen" id="today" data-title="Today">
+    <div class="dayhead">
+      <p class="kick" id="today-kick">Today</p>
+      <div class="seg" id="today-seg" role="group" aria-label="Show">
+        <button type="button" data-focus="today">Today</button>
+        <button type="button" data-focus="tomorrow">Tomorrow</button>
+      </div>
+    </div>
     <p class="status" id="today-status">—</p>
+    <div class="card hero" id="today-hero" hidden></div>
     <div class="nownext" id="nownext"></div>
     <div class="card">
-      <h2>Needs you</h2>
+      <h2 id="needs-title">Needs you</h2>
       <form class="add" id="add-form" autocomplete="off">
         <input id="add-text" type="text" placeholder="Add a to-do and press Enter" aria-label="New to-do" enterkeyhint="done">
         <label class="chk"><input id="add-now" type="checkbox"> Today</label>
@@ -34,11 +42,12 @@
       <ul class="list" id="today-todos"></ul>
     </div>
     <div class="grid2">
-      <div class="card"><h2>Workout</h2><div id="today-workout"></div></div>
-      <div class="card"><h2>Food</h2><div id="today-food"></div></div>
+      <div class="card"><h2 id="workout-title">Workout</h2><div id="today-workout"></div></div>
+      <div class="card"><h2 id="food-title">Food</h2><div id="today-food"></div></div>
     </div>
-    <details class="card fold">
-      <summary>Hour by hour</summary>
+    <div class="card" id="today-wrap" hidden><h2>Wrapping up today</h2><ul class="list" id="today-wrap-list"></ul></div>
+    <details class="card fold" id="plan-fold">
+      <summary id="plan-title">Hour by hour</summary>
       <ul class="list plan" id="today-plan"></ul>
     </details>
   </section>

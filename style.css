@@ -82,3 +82,15 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
   .status { font-size: 30px; }
 }
 @media (max-width: 420px) { .nownext { grid-template-columns: 1fr; } .status { font-size: 23px; } }
+/* Today changes with the time of day */
+.dayhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 2px 0 -6px; }
+.dayhead .kick { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); flex: none; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.hero p { margin: 6px 0 0; }
+.hero p b { font-weight: 600; }
+body[data-part="morning"] .hero { background: color-mix(in srgb, #f2b84b 9%, var(--panel)); }
+body[data-part="day"] .hero { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+body[data-part="evening"] .hero, body[data-part="night"] .hero { background: color-mix(in srgb, #6c5ce7 10%, var(--panel)); }
+a { color: var(--accent); }

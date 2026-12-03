@@ -122,41 +122,133 @@
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
 
+  // ---------- Today: the screen changes with the time of day ----------
+  // morning 4–11: plan the day · day 11–17: what's left · evening 17–24: tomorrow first, then wrap up today · night 0–4: today (after sleep)
+  let focusPick = null, focusPickedAt = 0; // a manual Today/Tomorrow choice lasts 30 minutes
+  const partOfDay = (d) => { const h = d.getHours(); return h < 4 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'day' : 'evening'; };
+  const GREET = { night: 'Late night', morning: 'Good morning', day: 'Good afternoon', evening: 'Good evening' };
+
   function renderToday() {
+    const d = new Date(), part = partOfDay(d), now = d.getHours() * 60 + d.getMinutes();
     const t = todayIso(), tm = addDays(t, 1);
+    if (focusPick && Date.now() - focusPickedAt > 30 * 60000) focusPick = null;
+    const focus = focusPick || (part === 'evening' ? 'tomorrow' : 'today');
+    const D = focus === 'tomorrow' ? tm : t;
+    document.body.dataset.part = part;
+    document.querySelectorAll('#today-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.focus === focus)));
+    $('today-kick').textContent = GREET[part] + ' · ' + new Date(t + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
     const admin = data.admin || [];
-    const needs = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= tm)))
+    const needs = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= D)))
       .sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
-    const sched = (data.schedule || []).filter((r) => r.Date === t && mins(r.Start) != null).sort((a, b) => mins(a.Start) - mins(b.Start));
-    const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
-    const cur = sched.find((r) => mins(r.Start) <= now && (mins(r.End) == null || now < mins(r.End)));
-    const nxt = sched.find((r) => mins(r.Start) > now);
-    $('today-status').textContent = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. Next: ' + nxt.Block + ' at ' + nxt.Start + '.' : '.');
+    const dueOn = needs.filter((r) => r.Due === D);
+    const byStart = (a, b) => mins(a.Start) - mins(b.Start);
+    const sched = (data.schedule || []).filter((r) => r.Date === D && mins(r.Start) != null).sort(byStart);
+    const live = focus === 'today';
+    const cur = live ? sched.find((r) => mins(r.Start) <= now && (mins(r.End) == null || now < mins(r.End))) : null;
+    const nxt = live ? sched.find((r) => mins(r.Start) > now) : sched[0];
+    const left = live ? sched.filter((r) => mins(r.End || r.Start) > now) : sched;
+    const week = (data.week || []).find((w) => w.Date === D) || {};
+    const grid = data.todayPlan || [];
+    const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
+    const target = (name) => { const row = grid.find((r) => r[3] === name); return row ? row[4] : ''; };
+    const session = (live && field('Session')) || week.Session || '';
+    const est = (live && field('Est. minutes')) || week['Est. minutes'] || '';
+    const done = (live && field('Done today') === 'Yes') || /done/i.test(week.Status || '');
+    const meal = (data.meals || []).find((r) => r.Date === D) || {};
+    const eaten = (data.food || []).filter((r) => r.Date === t);
+    const cal = eaten.reduce((s, r) => s + (num(r['Calories (est.)']) || 0), 0);
+    const goalToday = num(target('Calorie target')) || num(((data.week || []).find((w) => w.Date === t) || {})['Calorie target']);
+    const goalD = live ? goalToday : num(week['Calorie target']);
+    const restDay = /rest/i.test(week['Plan day'] || session);
+
+    // status line: one sentence, written for the moment
+    const at = (r) => r ? r.Block + ' at ' + r.Start : '';
+    let status;
+    if (focus === 'tomorrow') {
+      status = 'Tomorrow, ' + nice(tm) + ': ' + (session ? (restDay ? 'a rest day' : session + ' day') : 'no workout planned') +
+        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (sched[0] ? ', starting with ' + at(sched[0]) : '') + '.';
+    } else if (part === 'morning' || part === 'night') {
+      status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. First up: ' + at(cur || nxt) : '') + '.';
+    } else if (part === 'day') {
+      const past = sched.filter((r) => mins(r.End || r.Start) <= now).length;
+      status = (sched.length ? past + ' of ' + sched.length + ' blocks behind you' : 'An open afternoon') + (nxt ? '. Next: ' + at(nxt) : '. Nothing else planned') + '.';
+    } else {
+      status = (left.length ? plural(left.length, 'thing', 'things') + ' left tonight' + (nxt ? ', next ' + at(nxt) : '') : 'Today is done') + '.';
+    }
+    $('today-status').textContent = status;
+
+    // hero: tomorrow card in the evening (or when Tomorrow is picked); morning brief otherwise
+    const hero = $('today-hero');
+    if (focus === 'tomorrow') {
+      hero.hidden = false;
+      hero.replaceChildren(...[
+        el('p', { class: 'kick', text: 'Tomorrow · ' + nice(tm) }),
+        el('h2', { text: sched[0] ? sched[0].Block : session || 'An open day' }),
+        el('p', { class: 'muted', text: sched[0] ? sched[0].Start + (sched[0]['What to do'] ? ' · ' + sched[0]['What to do'] : '') : 'The 6:51 AM run fills in the hour-by-hour plan.' }),
+        meal.Breakfast ? el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast) : null,
+        meal['Cooking to-do today'] ? el('p', null, el('b', { text: 'Also tomorrow: ' }), meal['Cooking to-do today']) : null,
+        meal['How to make it'] && /freezer|thaw|batch|prep/i.test(meal['How to make it'] + meal.Breakfast) ? el('p', { class: 'muted', text: 'Tonight: check it’s ready — ' + meal['How to make it'] }) : null].filter(Boolean));
+    } else if (part === 'morning' || part === 'night') {
+      hero.hidden = false;
+      const first = cur || nxt;
+      hero.replaceChildren(...[
+        el('p', { class: 'kick', text: 'Your day' }),
+        el('h2', { text: session ? (restDay ? 'Rest day' : session) + (done ? ' ✓' : '') : 'No workout today' }),
+        el('p', { class: 'muted', text: [est ? est + ' min' : '', goalD ? 'about ' + goalD.toLocaleString() + ' kcal' : '', sched.length ? plural(sched.length, 'block', 'blocks') + ' planned' : ''].filter(Boolean).join(' · ') }),
+        first ? el('p', null, el('b', { text: (cur ? 'Now: ' : 'First: ') }), at(first)) : null,
+        meal.Breakfast ? el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast) : null].filter(Boolean));
+    } else hero.hidden = true;
+
+    // now / next: only while today is still running
     const card = (label, r, on) => el('div', { class: 'card' + (on ? ' on' : '') },
       el('p', { class: 'kick', text: label }),
       el('div', { class: 'b', text: r ? r.Block : (label === 'Now' ? 'Free time' : 'Nothing else planned') }),
       el('div', { class: 'w' }, r ? r.Start + (r.End ? '–' + r.End : '') + (r['What to do'] ? ' · ' + r['What to do'] : '') : (label === 'Now' ? 'No block right now.' : 'The rest of today is open.'),
         r && safeUrl(r.Link) ? el('span', null, ' ', el('a', { href: safeUrl(r.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null));
-    $('nownext').replaceChildren(...(sched.length ? [card('Now', cur, true), card('Next', nxt, false)] : []));
-    fill('today-todos', needs.map(todoRow), 'Nothing due today or tomorrow. Everything else is on Home.');
-    fill('today-plan', sched.map((r) => el('li', { class: mins(r.End || r.Start) < now ? 'past' : r === cur ? 'cur' : '' },
-      el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null))), 'No plan for today yet. The 6:51 AM run builds it.');
-    // workout
-    const grid = data.todayPlan || [];
-    const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
-    const target = (name) => { const row = grid.find((r) => r[3] === name); return row ? row[4] : ''; };
-    put('today-workout',el('p', { class: 'big', text: field('Session') || 'No workout planned' }),
-      el('p', { class: 'muted', text: [field('Focus'), field('Est. minutes') ? field('Est. minutes') + ' min' : '', field('Done today') === 'Yes' ? 'done ✓' : ''].filter(Boolean).join(' · ') }));
-    // food
-    const meal = (data.meals || []).find((r) => r.Date === t) || {};
-    const eaten = (data.food || []).filter((r) => r.Date === t);
-    const cal = eaten.reduce((s, r) => s + (num(r['Calories (est.)']) || 0), 0);
-    const goal = num(target('Calorie target'));
+    $('nownext').replaceChildren(...(live && part !== 'morning' && left.length ? [card('Now', cur, true), card('Next', nxt, false)] : live && part === 'morning' && cur ? [card('Now', cur, true), card('Next', nxt, false)] : []));
+
+    $('needs-title').textContent = focus === 'tomorrow' ? 'Due by tomorrow' : 'Needs you';
+    fill('today-todos', needs.map(todoRow), focus === 'tomorrow' ? 'Nothing due tomorrow.' : 'Nothing due today or tomorrow. Everything else is on Home.');
+
+    // workout + food cards
+    $('workout-title').textContent = focus === 'tomorrow' ? 'Tomorrow’s workout' : 'Workout';
+    put('today-workout', el('p', { class: 'big', text: session || 'No workout planned' }),
+      el('p', { class: 'muted', text: [live ? field('Focus') : '', est ? est + ' min' : '', done ? 'done ✓' : (live && part === 'evening' && session && !restDay ? 'not done' : '')].filter(Boolean).join(' · ') }));
+    $('food-title').textContent = focus === 'tomorrow' ? 'Tomorrow’s food' : 'Food';
     put('today-food',
       el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast || '—'),
       el('p', null, el('b', { text: 'Lunch: ' }), meal.Lunch || '—'),
-      meal['Cooking to-do today'] ? el('p', { class: 'muted', text: 'To do: ' + meal['Cooking to-do today'] }) : null,
-      el('p', { class: 'muted', text: cal ? Math.round(cal) + ' kcal logged' + (goal ? ' of about ' + goal : '') : 'Nothing logged yet. Tell Claude what you ate.' }));
+      live && meal['Cooking to-do today'] ? el('p', { class: 'muted', text: 'To do: ' + meal['Cooking to-do today'] }) : null,
+      live ? el('p', { class: 'muted', text: cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalD ? ' of about ' + goalD.toLocaleString() : '') : 'Nothing logged yet. Tell Claude what you ate.' })
+        : goalD ? el('p', { class: 'muted', text: 'Target about ' + goalD.toLocaleString() + ' kcal' }) : null);
+
+    // evening: wrap up today
+    const wrap = $('today-wrap');
+    if (part === 'evening' || (part === 'day' && now >= 15 * 60 && focus === 'today')) {
+      const todaySched = (data.schedule || []).filter((r) => r.Date === t && mins(r.Start) != null);
+      const dinner = todaySched.find((r) => /dinner/i.test(r.Block));
+      const dinnerLogged = eaten.some((r) => /dinner/i.test(r.Meal || ''));
+      const todayWeek = (data.week || []).find((w) => w.Date === t) || {};
+      const todaySession = field('Session') || todayWeek.Session || '';
+      const todayDone = field('Done today') === 'Yes' || /done/i.test(todayWeek.Status || '');
+      const openNow = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= t)));
+      const items = [
+        todaySession && !/rest/i.test(todaySession) ? [todaySession + (todayDone ? ' done' : ' not logged yet'), todayDone ? 'ok' : 'warn', todayDone ? '' : 'If you trained, tell Claude so it counts.'] : null,
+        [cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalToday ? ' of about ' + goalToday.toLocaleString() : '') : 'No food logged today', cal && goalToday && cal >= goalToday * 0.75 ? 'ok' : 'warn', dinner && !dinnerLogged && now >= mins(dinner.Start) ? 'Dinner isn’t logged yet. Tell Claude what you had.' : ''],
+        [openNow.length ? plural(openNow.length, 'to-do', 'to-dos') + ' still open for today' : 'Today’s to-dos are clear', openNow.length ? 'warn' : 'ok', openNow.length ? 'Tick them off, or tell Claude to move them.' : '']
+      ].filter(Boolean);
+      wrap.hidden = false;
+      fill('today-wrap-list', items.map(([txt, cls, sub]) => el('li', null, el('span', { class: 'grow' }, txt, sub ? el('span', { class: 'sub', text: sub }) : null), el('span', { class: 'pill ' + cls, text: cls === 'ok' ? 'Done' : 'Check' }))));
+    } else wrap.hidden = true;
+
+    // hour by hour: open in the morning, for the chosen day
+    $('plan-title').textContent = focus === 'tomorrow' ? 'Tomorrow hour by hour' : 'Hour by hour';
+    const fold = $('plan-fold');
+    if (fold.dataset.part !== part + focus) { fold.open = part === 'morning' && focus === 'today'; fold.dataset.part = part + focus; }
+    fill('today-plan', sched.map((r) => el('li', { class: live && mins(r.End || r.Start) < now ? 'past' : r === cur ? 'cur' : '' },
+      el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null))),
+      focus === 'tomorrow' ? 'Tomorrow’s plan arrives with the 4:51 PM check (calendar) and the 6:51 AM run.' : 'No plan for today yet. The 6:51 AM run builds it.');
   }
 
   function renderHome() {
@@ -287,6 +379,8 @@
 
   // ---------- wiring ----------
   document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.go, true)));
+  document.querySelectorAll('#today-seg button').forEach((b) => b.addEventListener('click', () => { focusPick = b.dataset.focus; focusPickedAt = Date.now(); if (data) renderToday(); }));
+  setInterval(() => { if (data && document.visibilityState === 'visible') renderToday(); }, 5 * 60000);
   $('refresh').addEventListener('click', () => load(true));
   $('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
