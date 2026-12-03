@@ -94,3 +94,6 @@ body[data-part="morning"] .hero { background: color-mix(in srgb, #f2b84b 9%, var
 body[data-part="day"] .hero { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
 body[data-part="evening"] .hero, body[data-part="night"] .hero { background: color-mix(in srgb, #6c5ce7 10%, var(--panel)); }
 a { color: var(--accent); }
+
+.tag { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); vertical-align: 2px; }
+#home-seg { justify-self: start; }

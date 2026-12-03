@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Life">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div class="app">
@@ -38,6 +38,7 @@
       <form class="add" id="add-form" autocomplete="off">
         <input id="add-text" type="text" placeholder="Add a to-do and press Enter" aria-label="New to-do" enterkeyhint="done">
         <label class="chk"><input id="add-now" type="checkbox"> Today</label>
+        <label class="chk" id="add-private-wrap"><input id="add-private" type="checkbox"> Just me</label>
       </form>
       <ul class="list" id="today-todos"></ul>
     </div>
@@ -56,6 +57,11 @@
   <section class="screen" id="home" data-title="Home" hidden>
     <p class="status" id="home-status">—</p>
     <p class="next" id="home-next">—</p>
+    <div class="seg" id="home-seg" role="group" aria-label="Whose">
+      <button type="button" data-who="all">Everything</button>
+      <button type="button" data-who="household">Shared</button>
+      <button type="button" data-who="private">Just me</button>
+    </div>
     <div class="card"><h2>To-dos</h2><ul class="list" id="home-todos"></ul></div>
     <div class="card"><h2>Waiting on others</h2><ul class="list" id="home-waiting"></ul></div>
     <div class="card"><h2>Projects</h2><ul class="list" id="home-projects"></ul></div>
@@ -140,6 +146,6 @@
     <button type="button" data-go="system">System<span class="dot" id="sys-dot" hidden></span></button>
   </nav>
 </div>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

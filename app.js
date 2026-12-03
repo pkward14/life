@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '11'; // bump with version.txt on every release
+  const BUILD = '12'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -106,10 +106,21 @@
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
+  // household docking: rows are Household unless marked Private; a household key only ever receives shared rows
+  const isPrivate = (r) => String(r.Visibility || '').trim().toLowerCase() === 'private';
+  const me = () => (data && data.me) || { who: 'PK', scope: 'all' };
+  const householdOnly = () => me().scope === 'household';
+  let whoFilter = store.get('life.who') || 'all';
+  const whoOk = (r) => whoFilter === 'all' || (whoFilter === 'private' ? isPrivate(r) : !isPrivate(r));
 
   function render() {
     if (!data) return;
-    renderToday(); renderHome(); renderMoney(); renderBody(); renderBook(); renderSystem();
+    const hh = householdOnly();
+    document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = hh && !['home', 'money'].includes(b.dataset.go); });
+    $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
+    if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
+    if (!hh) { renderToday(); renderBody(); renderBook(); renderSystem(); }
+    renderHome(); renderMoney();
   }
 
   function todoRow(r) {
@@ -123,7 +134,7 @@
       catch (e) { tick.disabled = false; alertBanner('That didn’t save: ' + e.message); }
     });
     return el('li', null, tick,
-      el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
+      el('span', { class: 'grow' }, r.Item, !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
       due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
@@ -141,7 +152,8 @@
     const focus = focusPick || (part === 'evening' ? 'tomorrow' : 'today');
     const D = focus === 'tomorrow' ? tm : t;
     document.body.dataset.part = part;
-    document.querySelectorAll('#today-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.focus === focus)));
+    document.querySelectorAll('#home-seg button').forEach((b) => b.addEventListener('click', () => { whoFilter = b.dataset.who; store.set('life.who', whoFilter); if (data) renderHome(); }));
+  document.querySelectorAll('#today-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.focus === focus)));
     $('today-kick').textContent = GREET[part] + ' · ' + new Date(t + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     const admin = data.admin || [];
@@ -264,7 +276,8 @@
   }
 
   function renderHome() {
-    const admin = data.admin || [], projects = data.projects || [];
+    document.querySelectorAll('#home-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.who === whoFilter)));
+    const admin = (data.admin || []).filter(whoOk), projects = (data.projects || []).filter(whoOk);
     const open = admin.filter(isOpen).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
     const waiting = admin.filter((r) => r.Status === 'Waiting' || r.Status === 'Booked');
     const live = projects.filter((p) => p.Status !== 'Done');
@@ -397,11 +410,11 @@
   $('add-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const inp = $('add-text'), text = inp.value.trim(); if (!text) return;
-    const now = $('add-now').checked;
+    const now = $('add-now').checked, priv = !householdOnly() && $('add-private').checked;
     inp.disabled = true;
     try {
-      await post({ action: 'todo', text, now, due: now ? todayIso() : '' });
-      inp.value = ''; $('add-now').checked = false; load(true);
+      await post({ action: 'todo', text, now, private: priv, due: now ? todayIso() : '' });
+      inp.value = ''; $('add-now').checked = false; $('add-private').checked = false; load(true);
     } catch (e) { alertBanner('That didn’t save: ' + e.message); }
     finally { inp.disabled = false; inp.focus(); }
   });
