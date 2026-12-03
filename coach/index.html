@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coach</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b5d4b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0d1714);--panel:light-dark(#ffffff,#14211d);--ink:light-dark(#0f1d19,#e9f1ed);--muted:light-dark(#4b5d57,#9db3aa);--line:light-dark(#d5e0db,#243832);--good:light-dark(#0e8a5f,#3fd99a);--warn:light-dark(#b45f00,#ffb547);--accent:light-dark(#0b5d4b,#3fd99a)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(340px,1fr);height:100%}
+.mirror{position:relative;background:#06100d;overflow:hidden}
+.mirror video,.mirror canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.mirror .msg{position:absolute;inset:auto 16px 16px 16px;background:rgba(6,16,13,.86);color:#e9f1ed;padding:12px 16px;border-radius:10px;font-weight:500}
+.mirror .msg.warn{border:2px solid #ffb547}
+.mirror .paused{position:absolute;inset:0;display:grid;place-content:center;background:rgba(6,16,13,.55);color:#e9f1ed;font:800 56px Archivo,sans-serif}
+.figure{position:absolute;top:16px;left:16px;width:min(44%,440px);background:rgba(6,16,13,.86);border-radius:14px;padding:10px 14px 6px;color:#e9f1ed;pointer-events:none}
+.figure svg{width:100%;height:auto;display:block}
+.figure .flabel{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#9db3aa}
+.figure .fname{font:700 26px/1.15 Archivo,sans-serif}
+.frameBox{position:absolute;inset:8% 22%;border:4px dashed #ffb547;border-radius:18px;pointer-events:none}
+.frameBox.ok{border-style:solid;border-color:#3fd99a}
+.splash{position:absolute;inset:0;overflow-y:auto;display:grid;align-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#e9f1ed}
+.splash h1{font:800 clamp(34px,5vw,52px)/1.05 Archivo,sans-serif;letter-spacing:-.02em;margin:0}
+.splash p{margin:0 auto;max-width:52ch;color:#b6cbc2}
+.routines{display:grid;gap:10px;width:min(560px,100%);text-align:left}
+.routine{display:block;width:100%;text-align:left;padding:14px 16px;border-radius:12px;border:2px solid #243832;background:#14211d;color:#e9f1ed;min-height:0;font:inherit;cursor:pointer}
+.routine b{font:700 18px Archivo,sans-serif;display:block}
+.routine span{color:#9db3aa;font-size:14px}
+.routine[aria-pressed=true]{border-color:#3fd99a;background:#163027}
+.limits{font-size:13px;color:#9db3aa;max-width:52ch}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:20px;gap:14px;overflow-y:auto}
+aside>*{flex-shrink:0}
+.move{font:700 30px/1.1 Archivo,sans-serif;letter-spacing:-.02em;margin:0}
+.sk{color:var(--accent);font-weight:600;font-size:15px}
+.where{color:var(--muted);font-size:15px}
+.big{font:800 clamp(56px,8vw,100px)/1 Archivo,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big small{font-size:.3em;font-weight:700;color:var(--muted);margin-left:6px}
+.say{font-size:19px;font-weight:500;min-height:3em}
+.phase{display:inline-block;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-weight:600;font-size:14px}
+.mic{font-size:13px;color:var(--muted)}.mic.on{color:var(--good)}
+ul.checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.checks li{display:flex;gap:10px;align-items:baseline;font-size:15px}
+ul.checks li::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--good);transform:translateY(-1px)}
+ul.checks li.bad::before{background:var(--warn)}ul.checks li.bad{color:var(--warn);font-weight:600}
+ul.checks li.unseen::before{background:var(--muted)}ul.checks li.unseen{color:var(--muted)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button{font:600 16px Inter,sans-serif;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:light-dark(#fff,#06100d)}
+button.stop{color:var(--warn);border-color:var(--warn)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.routine:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.settings{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:13px;color:var(--muted)}
+.settings select,.settings input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:0 8px;width:100%}
+.keys{font-size:13px;color:var(--muted)}
+.plan{display:grid;gap:2px;border-top:1px solid var(--line);padding-top:12px}
+.plan .grp{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:10px 8px 2px}
+.plan div.it{display:flex;justify-content:space-between;gap:10px;padding:5px 8px;border-radius:8px;font-size:15px;cursor:pointer}
+.plan div.now{background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:600}
+.plan div.done{color:var(--muted);text-decoration:line-through}
+.plan span:last-child{white-space:nowrap;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}td:last-child,th:last-child{text-align:right}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media(max-width:820px){main{grid-template-columns:1fr;grid-template-rows:56vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<main>
+  <section class="mirror">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="frameBox" id="frameBox" hidden></div>
+    <div class="figure" id="figure" hidden><div class="flabel" id="figLabel"></div><div class="fname" id="figName"></div><div id="figSvg"></div></div>
+    <div class="splash" id="splash">
+      <h1>Coach</h1>
+      <p>Pick a routine. Put the camera beside your mat at about hip height, with the mat running left to right across the picture. Video stays on this computer.</p>
+      <div class="routines" id="routines"><p>Loading routines…</p></div>
+      <p class="limits" id="limits"></p>
+      <p id="fileWarn" hidden style="color:#ffb547;font-weight:600">Open Coach with the Coach icon on your Desktop, not by opening this file directly, or Chrome will keep asking for the microphone.</p>
+      <div class="btns" style="justify-content:center"><button class="primary" id="startBtn" disabled>Turn on camera and start</button></div>
+      <p id="loadMsg" style="font-size:14px"></p>
+    </div>
+    <div class="msg" id="seeMsg" hidden></div>
+    <div class="paused" id="pausedBox" hidden>Paused</div>
+  </section>
+  <aside>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="phase" id="phase">Not started</span><span class="mic" id="mic">Voice control off</span></div>
+    <div>
+      <h2 class="move" id="moveName">Coach</h2>
+      <div class="sk" id="sk"></div>
+      <div class="where" id="where"></div>
+    </div>
+    <div class="big" id="big">—</div>
+    <div class="say" id="say" aria-live="polite">Pick a routine to begin.</div>
+    <ul class="checks" id="checks"></ul>
+    <div class="btns">
+      <button class="primary" id="goBtn" disabled>Ready</button>
+      <button id="pauseBtn" disabled>Pause</button>
+      <button id="skipBtn" disabled>Skip</button>
+      <button id="muteBtn">Voice on</button>
+      <button id="knowBtn" disabled title="K">I know this pose</button>
+      <button class="stop" id="endBtn" disabled>End session</button>
+    </div>
+    <div id="summary" hidden></div>
+    <div class="keys" id="keys">Space = ready / next · P = pause · S = skip · M = mute · K = I know this pose · Esc = end · hold V to talk (if set)</div>
+    <div class="settings">
+      <label for="guideSel">Guidance</label><select id="guideSel"><option value="full">Picture and full talk-through</option><option value="known">Talk-through only for poses I haven’t learned</option><option value="brief">Names and counts only</option></select>
+      <label for="voiceSel">Voice</label><select id="voiceSel"></select>
+      <label for="listenSel">Listen</label><select id="listenSel"><option value="always">Always listening</option><option value="hold">While I hold V</option><option value="off">Off (buttons and keys only)</option></select>
+      <label for="camSel">Camera</label><select id="camSel"><option value="">Default camera</option></select>
+    </div>
+    <div class="plan" id="plan"></div>
+    <details><summary>Sync to Fitness Database</summary>
+      <div class="settings" style="margin-top:8px"><label for="syncUrl">Sync URL</label><input id="syncUrl" placeholder="Not set up yet" autocomplete="off"></div>
+      <p class="keys">When set, each finished session is sent here once. Until then, use “Copy for Claude” on the summary and paste it into a chat.</p>
+    </details>
+  </aside>
+</main>
+<script type="module">
+{
+const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const ms = s => window.__fast ? s*6 : s*1000;
+
+/* ---------- settings (this browser only) ---------- */
+const SKEY = 'coachSettings';
+let settings = { voice:'', listen:'always', camera:'', syncUrl:'', routine:'mysore-beginner', guidance:'known', known:{} };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch(e){}
+const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch(e){} };
+
+/* ---------- geometry and metrics ---------- */
+const P = {nose:0,lEar:7,rEar:8,lSh:11,rSh:12,lEl:13,rEl:14,lWr:15,rWr:16,lHip:23,rHip:24,lKn:25,rKn:26,lAn:27,rAn:28};
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const mid = (a,b) => ({x:(a.x+b.x)/2, y:(a.y+b.y)/2});
+const angle = (a,b,c) => { const v1={x:a.x-b.x,y:a.y-b.y}, v2={x:c.x-b.x,y:c.y-b.y};
+  const d=(v1.x*v2.x+v1.y*v2.y)/((Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y))||1); return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI; };
+const vis = (L,i) => L[i].visibility ?? 1;
+const inFrame = p => p.x > 0.01 && p.x < 0.99 && p.y > 0.01 && p.y < 0.99;
+function view(L){
+  const left = vis(L,P.lSh)+vis(L,P.lHip)+vis(L,P.lKn)+vis(L,P.lAn), right = vis(L,P.rSh)+vis(L,P.rHip)+vis(L,P.rKn)+vis(L,P.rAn);
+  const s = left >= right ? 'l' : 'r', g = k => L[P[s+k]];
+  const sh = mid(L[P.lSh],L[P.rSh]), hip = mid(L[P.lHip],L[P.rHip]);
+  return { L, sh, hip, nose:L[P.nose], torso: Math.max(dist(sh,hip), 0.05),
+    near:{sh:g('Sh'),el:g('El'),wr:g('Wr'),hip:g('Hip'),kn:g('Kn'),an:g('An'),ear:g('Ear')},
+    visible: Math.max(left,right)/4,
+    headSeen: vis(L,P.nose) > 0.5 && inFrame(L[P.nose]) };
+}
+const METRICS = {
+  minKnee: v => Math.min(angle(v.L[P.lHip],v.L[P.lKn],v.L[P.lAn]), angle(v.L[P.rHip],v.L[P.rKn],v.L[P.rAn])),
+  maxKnee: v => Math.max(angle(v.L[P.lHip],v.L[P.lKn],v.L[P.lAn]), angle(v.L[P.rHip],v.L[P.rKn],v.L[P.rAn])),
+  nearKnee: v => angle(v.near.hip, v.near.kn, v.near.an),
+  nearElbow: v => angle(v.near.sh, v.near.el, v.near.wr),
+  fold: v => angle(v.near.sh, v.near.hip, v.near.kn),            // 180 = straight body, small = deep fold
+  hingeDepth: v => 180 - angle(v.near.sh, v.near.hip, v.near.kn),
+  ankleWidth: v => dist(v.L[P.lAn], v.L[P.rAn]) / v.torso,
+  ankleAboveHip: v => (v.near.hip.y - v.near.an.y) / v.torso,
+  shoulderAboveHip: v => (v.hip.y - v.sh.y) / v.torso,
+  noseDrop: v => (v.nose.y - v.sh.y) / v.torso,
+  wristShoulderGap: v => Math.abs(v.near.wr.x - v.near.sh.x) / v.torso,
+  kneeHipGap: v => Math.abs(v.near.kn.x - v.near.hip.x) / v.torso,
+  kneeGap: v => dist(v.L[P.lKn], v.L[P.rKn]) / v.torso,
+  wristGap: v => dist(v.L[P.lWr], v.L[P.rWr]) / v.torso,
+  shinTilt: v => Math.abs(v.near.kn.x - v.near.an.x) / v.torso,
+  neckLine: v => angle(v.near.ear, v.near.sh, v.near.hip),
+  earShoulderDy: v => Math.abs(v.near.ear.y - v.near.sh.y) / v.torso,
+  ankleToKnee: v => Math.min(dist(v.L[P.lAn], v.L[P.rKn]), dist(v.L[P.rAn], v.L[P.lKn])) / v.torso,
+  motion: v => v.motion ?? 0,
+};
+function passes(check, v){
+  return (check.rules || []).every(r => {
+    const f = METRICS[r.metric]; if (!f) return true;
+    const x = f(v); if (!Number.isFinite(x)) return true;
+    return (r.gt === undefined || x > r.gt) && (r.lt === undefined || x < r.lt);
+  });
+}
+
+/* ---------- library ---------- */
+let POSES = {}, ROUTINES = [], LIMITS = [], FIGS = {}, R = null, ITEMS = [];
+async function loadLibrary(){
+  try {
+    const [p, r] = await Promise.all([fetch('poses.json').then(x => x.json()), fetch('routines.json').then(x => x.json())]);
+    POSES = p.poses; LIMITS = p.limits || []; FIGS = p.figures || {}; ROUTINES = r.routines;
+  } catch(e){
+    $('routines').innerHTML = '<p>Couldn’t load the routines. Open Coach with the Coach icon on your Desktop.</p>';
+    $('fileWarn').hidden = false; return;
+  }
+  renderRoutinePicker();
+}
+function itemsFor(routine){
+  return routine.items.map(it => {
+    const p = POSES[it.pose] || {name:it.pose, kind:'hold', checks:[]};
+    const kind = it.kind || (it.seconds && p.kind==='hold' ? 'hold' : p.kind);
+    return { ...p, ...it, id:it.pose, kind, checks: it.checks || p.checks || [], setup: it.setup || p.setup || '', sides: it.sides || [null], rounds: it.rounds || 1 };
+  });
+}
+function renderRoutinePicker(){
+  if (!ROUTINES.find(r => r.id === settings.routine)) settings.routine = ROUTINES[0]?.id;
+  $('routines').innerHTML = ROUTINES.map(r => `<button class="routine" data-r="${esc(r.id)}" aria-pressed="${r.id===settings.routine}"><b>${esc(r.name)}</b><span>${esc(r.blurb)}</span></button>`).join('');
+  $('limits').textContent = LIMITS.length ? 'Your limits: ' + LIMITS.join(' ') : '';
+  $('startBtn').disabled = !settings.routine;
+  selectRoutine(settings.routine);
+}
+function selectRoutine(id){
+  R = ROUTINES.find(r => r.id === id); if (!R) return;
+  settings.routine = id; saveSettings(); ITEMS = itemsFor(R);
+  document.querySelectorAll('.routine').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === id));
+  S.mi = 0; $('moveName').textContent = R.name; $('where').textContent = `${ITEMS.length} poses · about ${R.minutes} minutes`; renderPlan();
+}
+$('routines').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b && S.phase==='idle') selectRoutine(b.dataset.r); });
+
+/* ---------- pictures and guidance ---------- */
+// Shared figure renderer (also pasted into index.html)
+function figureSVG(f, opts){
+  if (!f) return '';
+  const o = Object.assign({ink:'#e9f1ed', far:'#6f8a80', accent:'#3fd99a', floor:'#3a4f48'}, opts||{});
+  const g = k => f[k], far = k => f[k+'2'] || f[k];
+  const line = (a,b,c,w) => a && b ? `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>` : '';
+  const limb = (pts, c, w) => pts.slice(1).map((p,i) => line(pts[i], p, c, w)).join('');
+  const neck = f.head && f.sh ? [f.sh[0] + (f.head[0]-f.sh[0])*0.45, f.sh[1] + (f.head[1]-f.sh[1])*0.45] : null;
+  return `<svg viewBox="0 -12 100 104" role="img" xmlns="http://www.w3.org/2000/svg">`
+   + `<line x1="2" y1="89.5" x2="98" y2="89.5" stroke="${o.floor}" stroke-width="1.5"/>`
+   + limb([g('hip'), far('kn'), far('an'), far('to')], o.far, 4)
+   + limb([g('sh'), far('el'), far('wr')], o.far, 3.4)
+   + limb([g('hip'), g('sh')], o.ink, 5) + (neck ? line(g('sh'), neck, o.ink, 4) : '')
+   + limb([g('hip'), g('kn'), g('an'), g('to')], o.ink, 4)
+   + limb([g('sh'), g('el'), g('wr')], o.accent, 3.6)
+   + (f.head ? `<circle cx="${f.head[0]}" cy="${f.head[1]}" r="6" fill="${o.ink}"/>` : '')
+   + `</svg>`;
+}
+
+const isKnown = m => !!(m && settings.known && settings.known[m.id]);
+// guided = show the picture and give the full talk-through for this pose
+const guided = m => settings.guidance === 'full' || (settings.guidance === 'known' && !isKnown(m));
+function showFigure(label, name, key){
+  const f = FIGS[key];
+  if (!f){ $('figure').hidden = true; return; }
+  $('figLabel').textContent = label; $('figName').textContent = name || ''; $('figSvg').innerHTML = figureSVG(f);
+  $('figure').hidden = false;
+}
+const hideFigure = () => { $('figure').hidden = true; };
+function figureFor(m){ if (!m || !guided(m)) return hideFigure(); showFigure(S.phase==='between' ? 'Next up' : 'Now', m.name + (sideOf(m) ? ` · ${sideOf(m)} side` : ''), m.figure); }
+function renderKnow(){ const m = cur(), live = m && !['idle','loading','framing','finished'].includes(S.phase);
+  $('knowBtn').disabled = !live; $('knowBtn').textContent = isKnown(m) ? 'Guide me again' : 'I know this pose'; }
+function toggleKnown(force){
+  const m = cur(); if (!m) return null;
+  const v = force === undefined ? !isKnown(m) : force;
+  settings.known = settings.known || {}; if (v) settings.known[m.id] = true; else delete settings.known[m.id]; saveSettings();
+  renderKnow(); figureFor(m); renderPlan();
+  $('say').textContent = v ? `Got it. Next time ${m.name} gets just its name and the count.` : `I’ll guide you through ${m.name} again.`;
+  return v;
+}
+$('guideSel').value = settings.guidance;
+$('guideSel').onchange = e => { settings.guidance = e.target.value; saveSettings(); figureFor(cur()); renderPlan(); };
+$('knowBtn').onclick = () => toggleKnown();
+
+/* ---------- speech out ---------- */
+let muted = false, speaking = false, spokeAt = 0, voice = null;
+function rankVoice(v){
+  if (!/^en/i.test(v.lang)) return -1;
+  let r = 0;
+  if (/premium/i.test(v.name)) r += 50; else if (/enhanced|neural|natural/i.test(v.name)) r += 35;
+  if (/^(Ava|Zoe|Evan|Nathan|Samantha|Allison|Susan|Serena|Karen|Daniel|Moira|Tessa)\b/i.test(v.name)) r += 10;
+  if (/Google US English|Google UK English Female/.test(v.name)) r += 20;
+  if (/^en-US/i.test(v.lang)) r += 3;
+  if (/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Flo|Eddy|Reed|Sandy/i.test(v.name)) r -= 100;
+  return r;
+}
+function loadVoices(){
+  if (!('speechSynthesis' in window)) return;
+  const all = speechSynthesis.getVoices().filter(v => rankVoice(v) >= 0).sort((a,b) => rankVoice(b)-rankVoice(a));
+  if (!all.length) return;
+  voice = all.find(v => v.name === settings.voice) || all[0];
+  const sel = $('voiceSel'); sel.innerHTML = '';
+  for (const v of all){ const o = document.createElement('option'); o.value = v.name; o.textContent = `${v.name} (${v.lang})`; o.selected = v === voice; sel.appendChild(o); }
+}
+if ('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+$('voiceSel').onchange = e => {
+  voice = speechSynthesis.getVoices().find(v => v.name === e.target.value) || voice; settings.voice = voice?.name || ''; saveSettings();
+  if (!muted && !speaking){ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Inhale, arms up. Exhale, fold.'); if (voice) u.voice = voice; u.rate = 0.92; speechSynthesis.speak(u); }
+};
+function speak(text){
+  $('say').textContent = text;
+  if (muted || window.__fast || !('speechSynthesis' in window)) return new Promise(r => setTimeout(r, window.__fast ? 15 : Math.min(6000, 600 + text.length*45)));
+  return new Promise(r => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.rate = 0.92; if (voice) u.voice = voice;
+    const done = () => { if (speaking){ speaking = false; spokeAt = performance.now(); } r(); };
+    u.onend = done; u.onerror = done; speaking = true; speechSynthesis.speak(u);
+    setTimeout(done, 3000 + text.length*95);
+  });
+}
+const speechLen = t => 0.6 + t.length*0.066;
+
+/* ---------- state ---------- */
+const NUM = ['One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'];
+const S = { mi:0, side:0, round:0, phase:'idle', beats:[], bi:-1, beatEnd:0, token:0, paused:false, pausedAt:0, pausedPhase:null,
+  reps:0, segStart:0, good:0, frames:0, flags:{}, cues:0, bad:{}, lastCue:0, okSince:0, lastIntro:'', results:[], started:0, lastUnseenSay:0, said10:false };
+const rep = { hist:[], state:'unk', home:null };
+const cur = () => ITEMS[S.mi];
+const sideOf = m => m.sides[S.side];
+const fill = (t, side) => (t || '').replaceAll('{side}', side || '').replaceAll('{Side}', cap(side || ''));
+const FACING = { front:'Face the long side of your mat, toward the camera. ', side:'Face the front of your mat, side-on to the camera. ' };
+const breathSecs = () => R?.breathSeconds || 5;
+
+function buildBeats(m){
+  if (m.kind === 'rest' || (m.kind === 'hold' && m.seconds)) return [{say:'', secs:m.seconds || 60, timer:true}];
+  if (m.kind === 'hold') return Array.from({length:m.breaths || 5}, (_,i) => ({say:NUM[i] || String(i+1), secs:breathSecs(), count:i+1, of:m.breaths || 5}));
+  if (m.kind === 'flow'){
+    const out = S.round > 0 ? [{say:`Round ${S.round+1}.`, secs:2}] : [];
+    for (const b of m.beats || []){
+      const word = (b.say.match(/^(Inhale|Exhale)/) || [''])[0];
+      const say = guided(m) ? (b.name ? `${b.name}. ${b.say}` : b.say) : [b.name, word].filter(Boolean).join(', ') + '.';
+      out.push({n:b.name, say, secs: guided(m) ? b.secs : Math.min(b.secs, 3), figure:b.figure, label:b.label});
+      for (let i=0;i<(b.holdBreaths||0);i++) out.push({n:b.name, say:NUM[i], secs:breathSecs(), count:i+1, of:b.holdBreaths, figure:b.figure, label:b.label});
+    }
+    return out;
+  }
+  return []; // reps: driven by movement
+}
+const amount = m => m.kind==='flow' ? `×${m.rounds}` : m.kind==='reps' ? `${m.reps} reps` : m.seconds ? (m.seconds >= 120 ? `${m.seconds/60} min` : `${m.seconds}s`) : `${m.breaths} breaths`;
+
+/* ---------- rendering ---------- */
+function renderPlan(){
+  let g = '', h = '';
+  ITEMS.forEach((m,i) => {
+    if (m.group && m.group !== g){ g = m.group; h += `<div class="grp">${esc(g)}</div>`; }
+    const cls = i===S.mi && !['finished','idle'].includes(S.phase) ? 'now' : (S.phase!=='idle' && (i<S.mi || S.phase==='finished')) ? 'done' : '';
+    const extra = (m.sides.length>1 ? ' a side' : '') + (m.rounds>1 && m.kind!=='flow' ? ` ×${m.rounds}` : '');
+    h += `<div class="it ${cls}" data-i="${i}"><span>${esc(m.name)}${isKnown(m) ? ' <small style="color:var(--good)">✓ known</small>' : ''}</span><span>${esc(amount(m) + extra)}</span></div>`;
+  });
+  $('plan').innerHTML = h;
+}
+function renderHead(){
+  const m = cur(), fin = S.phase==='finished';
+  if (!['idle','loading','framing'].includes(S.phase) && m){
+    $('moveName').textContent = fin ? 'Practice done' : m.name;
+    $('sk').textContent = fin ? '' : (m.sk || '');
+    const sd = sideOf(m);
+    $('where').textContent = fin ? '' : [m.rounds>1 ? `Round ${S.round+1} of ${m.rounds}` : '', sd ? `${cap(sd)} side` : ''].filter(Boolean).join(' · ');
+  }
+  $('phase').textContent = S.paused ? 'Paused' : {idle:'Not started',loading:'Loading',framing:'Framing check',intro:'Listen',ready:'Get set',active:'Go',between:'Next up',finished:'Finished'}[S.phase];
+  $('goBtn').textContent = S.phase==='between' ? 'Next pose' : S.phase==='framing' ? 'Skip check' : 'Ready';
+  $('goBtn').disabled = !(['ready','between','framing'].includes(S.phase)) || S.paused;
+  const live = ['intro','ready','active','between'].includes(S.phase);
+  $('skipBtn').disabled = !live; $('pauseBtn').disabled = !live;
+  $('pauseBtn').textContent = S.paused ? 'Resume' : 'Pause';
+  $('endBtn').disabled = ['idle','finished','loading'].includes(S.phase);
+  $('pausedBox').hidden = !S.paused;
+  $('frameBox').hidden = S.phase !== 'framing';
+  if (['idle','loading','framing','finished'].includes(S.phase)) hideFigure();
+  renderKnow(); renderPlan();
+}
+function showBig(){
+  const m = cur(), b = S.beats[S.bi];
+  if (!m) return;
+  if (S.phase==='active' && m.kind==='reps'){ $('big').innerHTML = `${S.reps}<small>/ ${m.reps}</small>`; return; }
+  if (S.phase!=='active' || !b){ $('big').innerHTML = m.kind==='reps' ? `0<small>/ ${m.reps}</small>` : m.kind==='flow' ? `×${m.rounds}` : m.seconds ? (m.seconds>=120 ? `${m.seconds/60}<small>min</small>` : `${m.seconds}<small>s</small>`) : `${m.breaths}<small>breaths</small>`; return; }
+  if (b.count) $('big').innerHTML = `${b.count}<small>/ ${b.of} breaths</small>`;
+  else if (b.n) $('big').textContent = b.n;
+}
+
+/* ---------- flow of a session ---------- */
+function newSegment(){ S.good=0; S.frames=0; S.flags={}; S.cues=0; S.reps=0; S.segStart=performance.now(); }
+function recordSegment(skipped){
+  const m = cur(); if (!m) return;
+  const secs = S.segStart ? Math.round((performance.now() - S.segStart)/(window.__fast?6:1000)) : 0;
+  const top = Object.entries(S.flags).sort((a,b) => b[1]-a[1])[0];
+  S.results.push({ pose:m.id, name:m.name, side:sideOf(m) || '', round:S.round+1, kind:m.kind,
+    seconds: m.kind==='reps' ? null : secs, reps: m.kind==='reps' ? S.reps : null,
+    form: S.frames && m.checks.length ? Math.round(100*S.good/S.frames) : null,
+    mostFlagged: top ? top[0] : '', corrections: S.cues, skipped });
+  S.segStart = 0;
+}
+async function intro(text){
+  const tok = ++S.token; S.phase='intro'; S.okSince=0; S.lastIntro=text; renderHead(); showBig(); $('checks').innerHTML=''; figureFor(cur());
+  await speak(text);
+  if (tok !== S.token) return;
+  S.phase='ready'; renderHead();
+  $('say').textContent = cur().autoBegin === false ? 'Get into position, then say “ready” or press Space.' : 'Get into position. Say “ready”, press Space, or hold still and I’ll start you.';
+}
+async function begin(){
+  if (S.phase!=='ready' || S.paused) return;
+  const tok = ++S.token; S.phase='intro'; renderHead();
+  await speak('Begin.');
+  if (tok !== S.token) return;
+  S.phase='active'; S.beats = buildBeats(cur()); S.bi=-1; S.beatEnd=performance.now(); S.bad={}; S.lastCue=performance.now(); S.said10=false;
+  rep.hist=[]; rep.state='unk'; rep.home=null; newSegment(); renderHead(); showBig();
+}
+function nextBeat(now){
+  S.bi++;
+  if (S.bi >= S.beats.length) return finishSegment();
+  const b = S.beats[S.bi];
+  if (b.figure && guided(cur())) showFigure('Now', [b.n, b.label].filter(Boolean).join(' · ') || cur().name, b.figure);
+  if (b.say) speak(b.say);
+  S.beatEnd = now + ms(Math.max(b.secs, b.count || b.timer ? 0 : speechLen(b.say)));
+  showBig();
+}
+function finishSegment(){
+  const m = cur(); S.token++;
+  if (m.kind==='flow' && S.round < m.rounds-1){ S.round++; S.beats = buildBeats(m); S.bi=-1; S.beatEnd=performance.now(); renderHead(); return; }
+  recordSegment(false);
+  const done = m.kind==='reps' ? `That’s ${m.reps}. ` : m.kind==='hold' && m.seconds ? 'Time. ' : 'Release. ';
+  if (S.side < m.sides.length-1){ S.side++; return intro(done + 'Switch sides. ' + fill(m.sideCue, sideOf(m))); }
+  if (m.kind!=='flow' && S.round < m.rounds-1){ S.round++; S.side=0; return intro(done + `Rest a breath. Round ${S.round+1}. ` + (m.sideCue ? fill(m.sideCue, m.sides[0]) : 'Same again.')); }
+  endMove(false);
+}
+function endMove(skipped){
+  S.token++;
+  if (skipped) recordSegment(true);
+  $('checks').innerHTML='';
+  if (S.mi === ITEMS.length-1){ finish('That’s the practice. Take your time getting up. Nice work.'); return; }
+  S.mi++; S.side=0; S.round=0; S.phase='between'; renderHead(); showBig(); figureFor(cur());
+  speak(`${skipped ? 'Skipped.' : 'Good.'} Next: ${cur().name}. Say “next” when you’re ready.`);
+}
+function startMove(){
+  S.side=0; S.round=0; const m = cur();
+  if (!guided(m)) return intro(`${m.name}.` + (m.rounds>1 ? ` ${m.rounds} rounds.` : '') + (m.sideCue ? ' ' + fill(m.sideCue, m.sides[0]) : ''));
+  intro((m.facing ? FACING[m.facing] : '') + m.setup + (m.rounds>1 && m.kind!=='flow' ? ` ${m.rounds} rounds.` : m.kind==='flow' && m.rounds>1 ? ` ${m.rounds} rounds.` : '') + (m.sideCue ? ' ' + fill(m.sideCue, m.sides[0]) : ''));
+}
+
+/* ---------- framing check ---------- */
+const FR = { okSince:0, lastSay:0, said:'' };
+function startFraming(){
+  S.phase='framing'; FR.okSince=0; FR.lastSay=0; renderHead();
+  $('moveName').textContent = 'Framing check'; $('sk').textContent = ''; $('where').textContent = 'So I can see all of you';
+  $('big').textContent = '…';
+  speak('First, a framing check. Stand side-on to the camera, in the middle of your mat, and raise both arms overhead.');
+}
+function framingProblem(L){
+  if (!L) return 'I can’t see you yet. Step onto your mat.';
+  const ok = i => vis(L,i) > 0.5 && inFrame(L[i]);
+  const top = [P.nose, P.lWr, P.rWr].filter(i => !ok(i) && L[i].y < 0.5).length;
+  const bottom = [P.lAn, P.rAn].every(i => !ok(i));
+  if (!ok(P.nose)) return 'I can’t see your head. Tilt the camera up or move it back.';
+  if (top) return 'Your hands are cut off at the top. Move the camera back, or tilt it up a little.';
+  if (bottom) return 'Your feet are cut off at the bottom. Move the camera back, or tilt it down a little.';
+  const xs = [P.nose,P.lWr,P.rWr,P.lAn,P.rAn,P.lHip].map(i => L[i].x);
+  if (Math.min(...xs) < 0.03 || Math.max(...xs) > 0.97) return 'You’re at the edge of the picture. Move to the middle of the mat.';
+  return '';
+}
+function onFraming(L, now){
+  const prob = framingProblem(L);
+  $('frameBox').classList.toggle('ok', !prob);
+  $('seeMsg').hidden = false; $('seeMsg').classList.toggle('warn', !!prob);
+  $('seeMsg').textContent = prob || 'Good, I can see all of you. Hold it…';
+  if (prob){
+    FR.okSince = 0;
+    if (!speaking && (prob !== FR.said || now - FR.lastSay > 9000) && now - FR.lastSay > 4000){ FR.lastSay = now; FR.said = prob; speak(prob); }
+    $('big').textContent = '✕';
+  } else {
+    FR.okSince ||= now; $('big').textContent = '✓';
+    if (now - FR.okSince > 1500){ framingDone('Framing looks good. Lower your arms.'); }
+  }
+}
+async function framingDone(line){
+  if (!['framing','loading'].includes(S.phase)) return;
+  S.phase = 'intro'; $('seeMsg').hidden = true; $('seeMsg').classList.remove('warn'); renderHead();
+  S.started = Date.now(); S.mi = 0;
+  if (line) await speak(line);
+  startMove();
+}
+
+/* ---------- per-frame ---------- */
+let prevL = null;
+function onPose(L, now){
+  if (S.phase === 'framing'){ onFraming(L, now); return null; }
+  const m = cur(); if (!m) return null;
+  const judging = ['ready','active'].includes(S.phase) && !S.paused;
+  if (!L){ $('seeMsg').hidden = !judging; $('seeMsg').textContent='I can’t see you. Step back so your whole body is in the picture.'; prevL = null; return null; }
+  const v = view(L);
+  v.motion = prevL ? L.slice(11,29).reduce((a,p,i)=>a+dist(p,prevL[i+11]),0)/18/v.torso : 1; prevL = L;
+  const seen = v.headSeen && v.visible > 0.45;
+  if (!seen){
+    $('seeMsg').hidden = !judging; $('seeMsg').classList.add('warn');
+    $('seeMsg').textContent = !v.headSeen ? 'I’ve lost your head, so I’ve stopped checking form. Tilt the camera up or step back.' : 'Only part of you is in view. Move the camera back or tilt it.';
+    if (judging && !speaking && now - S.lastUnseenSay > 30000 && (m.checks.length || S.phase==='ready')){ S.lastUnseenSay = now; speak(!v.headSeen ? 'I can’t see your head. Tilt the camera up or step back.' : 'I can only see part of you.'); }
+    if (judging) $('checks').innerHTML = m.checks.map(c => `<li class="unseen">${esc(c.msg)}</li>`).join('');
+    S.okSince = 0;
+    return null;
+  }
+  $('seeMsg').hidden = true; $('seeMsg').classList.remove('warn');
+  if (!judging) return null;
+  const res = m.checks.map(c => ({c, ok: passes(c, v)}));
+  $('checks').innerHTML = res.map(r => `<li class="${r.ok?'':'bad'}">${esc(r.c.msg)}</li>`).join('');
+  const allOk = res.every(r => r.ok);
+  if (S.phase==='ready'){
+    if (m.autoBegin === false) return res;
+    S.okSince = allOk && v.motion < 0.012 ? (S.okSince || now) : 0;
+    if (S.okSince && now - S.okSince > 3000) begin();
+    return res;
+  }
+  const b = S.beats[S.bi];
+  const judgeNow = m.kind==='reps' || (b && (b.count || b.timer) && m.kind!=='flow');
+  if (judgeNow && m.checks.length){
+    S.frames++; if (allOk) S.good++;
+    for (const r of res){
+      if (r.ok){ delete S.bad[r.c.msg]; continue; }
+      S.flags[r.c.msg] = (S.flags[r.c.msg] || 0) + 1;
+      S.bad[r.c.msg] ??= now;
+      if (now - S.bad[r.c.msg] > 2000 && now - S.lastCue > 8000 && !speaking){ S.lastCue = now; S.bad[r.c.msg] = now; S.cues++; speak(r.c.cue); }
+    }
+  }
+  if (m.kind==='reps' && m.signal && METRICS[m.signal]){
+    const x = METRICS[m.signal](v); rep.hist.push({t:now, x}); while (rep.hist.length && now - rep.hist[0].t > 9000) rep.hist.shift();
+    let lo=Infinity, hi=-Infinity; for (const h of rep.hist){ lo=Math.min(lo,h.x); hi=Math.max(hi,h.x); }
+    const amp = hi-lo;
+    if (amp >= (m.minAmp || 0.1)){
+      const side = x > lo + 0.7*amp ? 'high' : x < lo + 0.3*amp ? 'low' : null;
+      if (side && rep.state==='unk'){ rep.state = side; rep.home = side==='high' ? 'low' : 'high'; }
+      else if (side && side !== rep.state){ rep.state = side; if (side === rep.home) addRep(); }
+    }
+  }
+  return res;
+}
+function addRep(){
+  const m = cur(); if (S.phase!=='active') return;
+  S.reps++; showBig();
+  if (S.reps >= m.reps) finishSegment();
+  else if (!speaking) speak(String(S.reps));
+}
+function tick(now){
+  if (S.paused || S.phase!=='active') return;
+  const m = cur(); if (m.kind==='reps') return;
+  const b = S.beats[S.bi];
+  if (b && b.timer){
+    const left = Math.max(0, Math.ceil((S.beatEnd-now)/(window.__fast?6:1000)));
+    $('big').innerHTML = left >= 120 ? `${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}` : `${left}<small>s</small>`;
+    if (left === 10 && !S.said10 && b.secs >= 20){ S.said10 = true; if (!speaking) speak('Ten seconds.'); }
+  }
+  if (now >= S.beatEnd) nextBeat(now);
+}
+
+/* ---------- pause / skip / end ---------- */
+function pause(){ if (S.paused || !['intro','ready','active','between'].includes(S.phase)) return; S.paused=true; S.pausedAt=performance.now(); S.token++; window.speechSynthesis?.cancel(); speaking=false;
+  S.pausedPhase = S.phase; renderHead(); $('say').textContent='Paused. Say “resume” or press P.'; }
+function resume(){ if (!S.paused) return; S.paused=false; const dt = performance.now()-S.pausedAt; S.beatEnd += dt; if (S.segStart) S.segStart += dt;
+  if (S.pausedPhase==='intro'){ renderHead(); return intro(S.lastIntro || cur().setup); }
+  renderHead(); speak(S.phase==='active' ? 'Resume.' : S.phase==='between' ? `Next: ${cur().name}. Say “next” when you’re ready.` : 'Get into position.'); }
+const go = () => { if (S.paused) return resume(); if (S.phase==='framing') return framingDone('Skipping the framing check.'); if (S.phase==='ready') begin(); else if (S.phase==='between') startMove(); };
+const skip = () => { if (!['intro','ready','active','between'].includes(S.phase)) return; S.paused=false; window.speechSynthesis?.cancel(); speaking=false;
+  if (S.phase==='between'){ S.token++; S.mi = Math.min(S.mi+1, ITEMS.length-1); renderHead(); showBig(); speak(`Next: ${cur().name}. Say “next” when you’re ready.`); return; }
+  endMove(true); };
+function endSession(){
+  if (['idle','finished','loading'].includes(S.phase)) return;
+  S.paused=false; S.token++; window.speechSynthesis?.cancel(); speaking=false;
+  if (S.phase==='active') recordSegment(false);
+  finish('Session ended. Camera and microphone are off.', true);
+}
+function finish(line, quiet){
+  S.phase='finished'; renderHead(); stopMedia(); showSummary();
+  if (quiet) $('say').textContent = line; else speak(line);
+}
+
+/* ---------- summary, history, sync ---------- */
+function sessionRecord(){
+  return { id: `coach-${new Date(S.started || Date.now()).toISOString()}`, routine: R.name, routineId: R.id,
+    date: new Date(S.started || Date.now()).toLocaleDateString('en-CA'),
+    minutes: Math.max(1, Math.round((Date.now() - (S.started || Date.now()))/60000)), segments: S.results };
+}
+function summaryText(rec){
+  const lines = [`Coach session · ${rec.routine} · ${rec.date} · ${rec.minutes} min · id ${rec.id}`, 'Pose | side | round | time or reps | clean form | most flagged | corrections'];
+  for (const r of rec.segments) lines.push([r.name, r.side || '-', r.round, r.skipped ? 'skipped' : r.reps != null ? `${r.reps} reps` : `${r.seconds}s`, r.form == null ? '-' : r.form + '%', r.mostFlagged || '-', r.corrections].join(' | '));
+  return lines.join('\n');
+}
+function showSummary(){
+  const rec = sessionRecord(); window.__lastSession = rec;
+  try { const h = JSON.parse(localStorage.getItem('coachHistory') || '[]'); h.push(rec); localStorage.setItem('coachHistory', JSON.stringify(h.slice(-60))); } catch(e){}
+  const el = $('summary'); el.hidden = false;
+  el.innerHTML = '<h3 style="margin:0 0 8px;font:700 20px Archivo">Practice summary</h3><table><thead><tr><th>Pose</th><th>Side</th><th>Clean form</th></tr></thead><tbody>' +
+    rec.segments.map(r => `<tr><td>${esc(r.name)}${r.round>1 ? ' (' + r.round + ')' : ''}</td><td>${esc(r.side || '')}</td><td>${r.skipped ? 'skipped' : r.form==null ? '—' : r.form+'%'}</td></tr>`).join('') + '</tbody></table>' +
+    '<div class="btns" style="margin-top:10px"><button class="primary" id="copyBtn">Copy for Claude</button><button id="againBtn">Back to routines</button></div><p class="keys" id="syncMsg"></p>';
+  $('big').textContent = '✓';
+  $('copyBtn').onclick = async () => { try { await navigator.clipboard.writeText(summaryText(rec)); $('syncMsg').textContent = 'Copied. Paste it into a chat with Claude to log it.'; } catch(e){ $('syncMsg').textContent = 'Couldn’t copy. Select the table and copy it instead.'; } };
+  $('againBtn').onclick = () => location.reload();
+  syncSession(rec);
+}
+async function syncSession(rec){
+  const url = (settings.syncUrl || '').trim();
+  if (!/^https:\/\//.test(url)){ $('syncMsg').textContent = 'Not sent to the Fitness Database yet: use “Copy for Claude”.'; return; }
+  try { await fetch(url, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(rec)}); $('syncMsg').textContent = 'Sent to the Fitness Database.'; }
+  catch(e){ $('syncMsg').textContent = 'Couldn’t reach the Fitness Database. Use “Copy for Claude” instead.'; }
+}
+$('syncUrl').value = settings.syncUrl || '';
+$('syncUrl').onchange = e => { settings.syncUrl = e.target.value.trim(); saveSettings(); };
+
+/* ---------- voice commands in ---------- */
+function handleCommand(t){
+  t = t.toLowerCase();
+  if (/\bend (the )?(session|practice)\b|\bfinish (the )?practice\b/.test(t)) return endSession(), 'end';
+  if (/\b(pause|hold on|wait)\b/.test(t)) return pause(), 'pause';
+  if (/\b(resume|continue|unpause)\b/.test(t)) return resume(), 'resume';
+  if (/\b(i know (this|that)|know this one|i('ve| have) got (this|it))\b/.test(t)) return toggleKnown(true), 'known';
+  if (/\b(guide me|show me|talk me through)\b/.test(t)) return toggleKnown(false), 'guide';
+  if (S.paused) return null;
+  if (/\bskip\b/.test(t)) return skip(), 'skip';
+  if (/\brepeat\b|\bsay (that|it) again\b/.test(t)){ if (S.phase==='ready') intro(S.lastIntro); else if (S.phase==='active') speak(S.beats[S.bi]?.say||''); return 'repeat'; }
+  if (/\b(next|ready|begin|go|start)\b/.test(t)) return go(), 'go';
+  return null;
+}
+let stream = null, rec = null, recOn = false, pttDown = false;
+function micLabel(){ const m = $('mic');
+  if (settings.listen==='off'){ m.textContent='Voice control off'; m.classList.remove('on'); return; }
+  if (settings.listen==='hold'){ m.textContent = pttDown ? 'Listening…' : 'Hold V to talk'; m.classList.toggle('on', pttDown); return; }
+  m.textContent = recOn ? 'Listening' : 'Voice control off'; m.classList.toggle('on', recOn); }
+function makeRec(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR){ $('mic').textContent='Voice control not supported here'; return null; }
+  const r = new SR(); r.continuous = true; r.interimResults = false; r.lang = 'en-US';
+  r.onresult = e => {
+    if (settings.listen==='always' && (speaking || performance.now() - spokeAt < 700)) return; // don't hear the coach
+    for (let i=e.resultIndex;i<e.results.length;i++) if (e.results[i].isFinal){ const c = handleCommand(e.results[i][0].transcript); if (c){ $('mic').textContent = `Heard: ${c}`; setTimeout(micLabel, 1500); } }
+  };
+  r.onerror = e => { if (e.error==='not-allowed'){ recOn=false; settings.listen='off'; $('listenSel').value='off'; $('mic').textContent='Mic blocked: buttons and keys still work'; } };
+  r.onend = () => { if (recOn && settings.listen==='always') try{ r.start(); }catch(e){} };
+  return r;
+}
+function startListening(){
+  stopListening();
+  if (settings.listen !== 'always') { micLabel(); return; }
+  rec = rec || makeRec(); if (!rec) return;
+  recOn = true; try{ rec.start(); }catch(e){} micLabel();
+}
+function stopListening(){ recOn = false; try{ rec && rec.stop(); }catch(e){} micLabel(); }
+$('listenSel').value = settings.listen;
+$('listenSel').onchange = e => { settings.listen = e.target.value; saveSettings(); if (!['idle','finished'].includes(S.phase)) startListening(); else micLabel(); };
+function pttStart(){ if (settings.listen!=='hold' || pttDown || ['idle','finished'].includes(S.phase)) return; pttDown = true; window.speechSynthesis?.cancel(); speaking=false; rec = rec || makeRec(); try{ rec && rec.start(); }catch(e){} micLabel(); }
+function pttEnd(){ if (!pttDown) return; pttDown = false; try{ rec && rec.stop(); }catch(e){} micLabel(); }
+
+/* ---------- drawing ---------- */
+const EDGES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[0,11],[0,12]];
+function draw(ctx, L, res, W, H){
+  ctx.clearRect(0,0,W,H); if (!L) return;
+  const anyBad = res && res.some(r => !r.ok);
+  ctx.lineWidth = Math.max(3, W/220); ctx.lineCap='round'; ctx.strokeStyle = anyBad ? '#ffb547' : '#3fd99a'; ctx.globalAlpha=.9;
+  for (const [a,b] of EDGES){ const p=L[a], q=L[b]; if ((p.visibility??1)<.3 || (q.visibility??1)<.3) continue;
+    ctx.beginPath(); ctx.moveTo(p.x*W,p.y*H); ctx.lineTo(q.x*W,q.y*H); ctx.stroke(); }
+  ctx.globalAlpha=1; ctx.fillStyle='#fff';
+  for (const i of [0,11,12,13,14,15,16,23,24,25,26,27,28]){ const p=L[i]; if ((p.visibility??1)<.3) continue; ctx.beginPath(); ctx.arc(p.x*W,p.y*H,ctx.lineWidth*1.1,0,7); ctx.fill(); }
+}
+
+/* ---------- camera + model ---------- */
+let landmarker = null; const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
+async function openCamera(){
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const v = {width:{ideal:1280}, height:{ideal:720}}; if (settings.camera) v.deviceId = {exact: settings.camera};
+  try { stream = await navigator.mediaDevices.getUserMedia({video:v, audio:false}); }
+  catch(e){ if (settings.camera){ settings.camera=''; saveSettings(); delete v.deviceId; stream = await navigator.mediaDevices.getUserMedia({video:v, audio:false}); } else throw e; }
+  video.srcObject = stream; await video.play();
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind==='videoinput');
+    const active = stream.getVideoTracks()[0]?.getSettings().deviceId;
+    $('camSel').innerHTML = cams.map((c,i) => `<option value="${esc(c.deviceId)}" ${c.deviceId===active ? 'selected' : ''}>${esc(c.label || 'Camera ' + (i+1))}</option>`).join('');
+  } catch(e){}
+}
+$('camSel').onchange = async e => { settings.camera = e.target.value; saveSettings(); if (stream) try { await openCamera(); } catch(err){ $('say').textContent = 'Couldn’t switch to that camera.'; } };
+function stopMedia(){
+  stopListening(); pttDown = false;
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+async function start(){
+  if (!R) return;
+  $('startBtn').disabled = true; S.phase='loading'; renderHead();
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){}
+  if (!window.__nocam) try {
+    $('loadMsg').textContent = 'Asking for the camera…';
+    await openCamera();
+    $('loadMsg').textContent = 'Loading the pose model (about 6 MB, first time only)…';
+    const vision = await import(LIB + '/vision_bundle.mjs');
+    const files = await vision.FilesetResolver.forVisionTasks(LIB + '/wasm');
+    const opts = d => ({ baseOptions:{ modelAssetPath: window.FORM_COACH_MODEL || MODEL, delegate:d }, runningMode:'VIDEO', numPoses:1 });
+    try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts('GPU')); }
+    catch(e){ landmarker = await vision.PoseLandmarker.createFromOptions(files, opts('CPU')); }
+  } catch(e){
+    stopMedia(); S.phase='idle'; renderHead(); $('startBtn').disabled=false;
+    let framed = false; try { framed = window.top !== window.self; } catch(_){ framed = true; }
+    const why = e && e.message ? ` (${e.name}: ${e.message})` : '';
+    $('loadMsg').textContent = framed ? 'This is a preview window, which can’t use the camera. Open Coach from the Coach icon on your Desktop.'
+      : e && /system/i.test(e.message||'') ? 'Your Mac is blocking Chrome from the camera. System Settings, Privacy & Security, Camera: turn Chrome on, then restart Chrome.' + why
+      : e && e.name==='NotAllowedError' ? 'Camera blocked for this page. Click the icon at the left of the address bar, set Camera to Allow, then reload.' + why
+      : e && e.name==='NotReadableError' ? 'Another app is using the camera. Quit Zoom or FaceTime, then try again.' + why
+      : 'Couldn’t start' + why + '. Check you’re online and using Chrome, then try again.';
+    return;
+  }
+  $('splash').hidden = true; startListening(); loop();
+  if (window.__skipFraming) framingDone(''); else startFraming();
+}
+let lastVT = -1;
+function loop(){
+  const now = performance.now();
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT){
+    if (canvas.width !== video.videoWidth){ canvas.width = video.videoWidth||1280; canvas.height = video.videoHeight||720; }
+    lastVT = video.currentTime; let L = null;
+    try { const r = landmarker.detectForVideo(video, now); L = r.landmarks && r.landmarks[0] || null; } catch(e){ console.warn(e); }
+    const res = onPose(L, now); draw(ctx, L, res, canvas.width, canvas.height); window.__lastPose = L;
+  }
+  tick(now);
+  if (S.phase !== 'finished') requestAnimationFrame(loop);
+}
+
+/* ---------- controls ---------- */
+$('startBtn').onclick = start; $('goBtn').onclick = go; $('skipBtn').onclick = skip; $('endBtn').onclick = endSession;
+$('pauseBtn').onclick = () => S.paused ? resume() : pause();
+$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? 'Voice off' : 'Voice on'; if (muted) window.speechSynthesis?.cancel(); };
+$('plan').onclick = e => { const d = e.target.closest('[data-i]'); if (!d || ['idle','loading','framing','finished'].includes(S.phase)) return;
+  window.speechSynthesis?.cancel(); S.paused=false; S.token++; if (S.phase==='active') recordSegment(false); S.mi=+d.dataset.i; startMove(); };
+document.addEventListener('keydown', e => {
+  if (['SELECT','INPUT'].includes(e.target.tagName)) return;
+  if (e.target.tagName==='BUTTON' && e.key===' ') return;
+  if (e.key==='v' || e.key==='V'){ if (!e.repeat) pttStart(); return; }
+  if (e.key===' '){ e.preventDefault(); go(); } else if (e.key==='s'||e.key==='S') skip(); else if (e.key==='p'||e.key==='P') $('pauseBtn').click();
+  else if (e.key==='m'||e.key==='M') $('muteBtn').click(); else if (e.key==='k'||e.key==='K') toggleKnown(); else if (e.key==='Escape') endSession();
+});
+document.addEventListener('keyup', e => { if (e.key==='v' || e.key==='V') pttEnd(); });
+window.addEventListener('pagehide', stopMedia);
+if (location.protocol === 'file:') $('fileWarn').hidden = false;
+renderHead(); loadLibrary();
+window.__coach = { S, get ITEMS(){ return ITEMS; }, get R(){ return R; }, METRICS, passes, onPose, view, go, skip, pause, resume, endSession, handleCommand, tick, buildBeats, selectRoutine, startFraming, framingProblem, summaryText, sessionRecord, setMuted: v => { muted = v; }, toggleKnown, guided, get settings(){ return settings; } };
+}
+</script>
+</body>
+</html>

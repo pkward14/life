@@ -1,0 +1,305 @@
+/* Life app: one screen per room, all read from PK's record sheets through his Apps Script web app. */
+(() => {
+  'use strict';
+  const POLL_MS = 60 * 1000;
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} },
+    del: (k) => { try { localStorage.removeItem(k); } catch (_) {} }
+  };
+
+  // ---------- connection ----------
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get('u') && hash.get('k')) {
+    store.set('life.url', hash.get('u')); store.set('life.key', hash.get('k'));
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const conn = () => ({ url: store.get('life.url'), key: store.get('life.key') });
+
+  // ---------- helpers ----------
+  const el = (tag, attrs, ...kids) => {
+    const n = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids) if (k != null) n.append(k);
+    return n;
+  };
+  const fill = (id, nodes, empty) => { const box = $(id); if (!box) return; nodes = nodes.filter(Boolean); box.replaceChildren(...(nodes.length ? nodes : [el('li', { class: 'empty', text: empty || 'Nothing here.' })])); };
+  const put = (id, ...kids) => { const box = $(id); if (box) box.replaceChildren(...kids.filter((k) => k != null && k !== false)); };
+  const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+  const nice = (s) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return s || ''; return new Date(s + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const mins = (x) => { const m = String(x || '').match(/(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/); if (!m) return null; let h = +m[1]; const ap = (m[3] || '').toUpperCase(); if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0; return h * 60 + +m[2]; };
+  const num = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1')); return Number.isFinite(n) ? n : null; };
+  const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const safeUrl = (u) => /^https?:\/\//.test(u || '') ? u : null;
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+
+  // ---------- data ----------
+  let data = null, last = 0, inflight = null;
+  try { const c = store.get('life.cache'); if (c) data = JSON.parse(c); } catch (_) {}
+
+  async function load(force) {
+    const { url, key } = conn();
+    if (!url || !key) return showSetup();
+    if (inflight) return inflight;
+    $('fresh').textContent = 'Updating…';
+    inflight = fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.error) throw new Error(j.error);
+        data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
+        $('banner').hidden = true;
+        render();
+      })
+      .catch((err) => {
+        $('banner').hidden = false;
+        $('banner').textContent = data ? 'Offline or the sheets didn’t answer. Showing what loaded at ' + stamp(data.at) + '.' : 'Couldn’t reach your sheets: ' + err.message;
+        if (data) render();
+      })
+      .finally(() => { inflight = null; freshLine(); });
+    return inflight;
+  }
+  async function post(body) {
+    const { url, key } = conn();
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    const t = await r.text();
+    if (!/^ok/.test(t)) throw new Error(t);
+    return t;
+  }
+  const stamp = (s) => { if (!s) return '—'; const d = new Date(s); return isNaN(d) ? s : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+  function freshLine() {
+    if (!data) { $('fresh').textContent = ''; return; }
+    const age = last ? Math.round((Date.now() - last) / 60000) : null;
+    $('fresh').textContent = age == null ? 'as of ' + stamp(data.at) : age < 1 ? 'up to date' : 'updated ' + age + ' min ago';
+  }
+
+  // ---------- screens ----------
+  const SCREENS = ['today', 'home', 'money', 'body', 'book', 'system'];
+  function go(name, push) {
+    if (!SCREENS.includes(name)) name = 'today';
+    document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
+    document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== name) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
+    if (push) history.replaceState(null, '', '#' + name);
+    window.scrollTo(0, 0);
+  }
+  function showSetup() { document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('fresh').textContent = 'not connected'; }
+
+  const todayIso = () => (data && data.today) || iso(new Date());
+  const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
+
+  function render() {
+    if (!data) return;
+    renderToday(); renderHome(); renderMoney(); renderBody(); renderBook(); renderSystem();
+  }
+
+  function todoRow(r) {
+    const t = todayIso();
+    const due = r.Due || '';
+    const late = due && due < t;
+    const tick = el('button', { class: 'tick', type: 'button', 'aria-label': 'Done: ' + r.Item, disabled: r.ID ? null : true, title: r.ID ? 'Mark done' : 'No ID yet; close it in Claude' });
+    tick.addEventListener('click', async () => {
+      tick.disabled = true;
+      try { await post({ action: 'done', id: r.ID }); r.Status = 'Done'; render(); load(true); }
+      catch (e) { tick.disabled = false; alertBanner('That didn’t save: ' + e.message); }
+    });
+    return el('li', null, tick,
+      el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null),
+      due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
+  }
+  function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
+
+  function renderToday() {
+    const t = todayIso(), tm = addDays(t, 1);
+    const admin = data.admin || [];
+    const needs = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= tm)))
+      .sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
+    const sched = (data.schedule || []).filter((r) => r.Date === t && mins(r.Start) != null).sort((a, b) => mins(a.Start) - mins(b.Start));
+    const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+    const cur = sched.find((r) => mins(r.Start) <= now && (mins(r.End) == null || now < mins(r.End)));
+    const nxt = sched.find((r) => mins(r.Start) > now);
+    $('today-status').textContent = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. Next: ' + nxt.Block + ' at ' + nxt.Start + '.' : '.');
+    const card = (label, r, on) => el('div', { class: 'card' + (on ? ' on' : '') },
+      el('p', { class: 'kick', text: label }),
+      el('div', { class: 'b', text: r ? r.Block : (label === 'Now' ? 'Free time' : 'Nothing else planned') }),
+      el('div', { class: 'w' }, r ? r.Start + (r.End ? '–' + r.End : '') + (r['What to do'] ? ' · ' + r['What to do'] : '') : (label === 'Now' ? 'No block right now.' : 'The rest of today is open.'),
+        r && safeUrl(r.Link) ? el('span', null, ' ', el('a', { href: safeUrl(r.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null));
+    $('nownext').replaceChildren(...(sched.length ? [card('Now', cur, true), card('Next', nxt, false)] : []));
+    fill('today-todos', needs.map(todoRow), 'Nothing due today or tomorrow. Everything else is on Home.');
+    fill('today-plan', sched.map((r) => el('li', { class: mins(r.End || r.Start) < now ? 'past' : r === cur ? 'cur' : '' },
+      el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null))), 'No plan for today yet. The 6:51 AM run builds it.');
+    // workout
+    const grid = data.todayPlan || [];
+    const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
+    const target = (name) => { const row = grid.find((r) => r[3] === name); return row ? row[4] : ''; };
+    put('today-workout',el('p', { class: 'big', text: field('Session') || 'No workout planned' }),
+      el('p', { class: 'muted', text: [field('Focus'), field('Est. minutes') ? field('Est. minutes') + ' min' : '', field('Done today') === 'Yes' ? 'done ✓' : ''].filter(Boolean).join(' · ') }));
+    // food
+    const meal = (data.meals || []).find((r) => r.Date === t) || {};
+    const eaten = (data.food || []).filter((r) => r.Date === t);
+    const cal = eaten.reduce((s, r) => s + (num(r['Calories (est.)']) || 0), 0);
+    const goal = num(target('Calorie target'));
+    put('today-food',
+      el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast || '—'),
+      el('p', null, el('b', { text: 'Lunch: ' }), meal.Lunch || '—'),
+      meal['Cooking to-do today'] ? el('p', { class: 'muted', text: 'To do: ' + meal['Cooking to-do today'] }) : null,
+      el('p', { class: 'muted', text: cal ? Math.round(cal) + ' kcal logged' + (goal ? ' of about ' + goal : '') : 'Nothing logged yet. Tell Claude what you ate.' }));
+  }
+
+  function renderHome() {
+    const admin = data.admin || [], projects = data.projects || [];
+    const open = admin.filter(isOpen).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
+    const waiting = admin.filter((r) => r.Status === 'Waiting' || r.Status === 'Booked');
+    const live = projects.filter((p) => p.Status !== 'Done');
+    const stuck = live.filter((p) => p['Stuck on'] && p.Status !== 'Parked');
+    $('home-status').textContent = plural(open.length, 'to-do', 'to-dos') + ' open, ' + waiting.length + ' waiting on others, ' + plural(stuck.length, 'project', 'projects') + ' stuck.';
+    const mv = stuck.find((p) => p['Unblock it']);
+    $('home-next').replaceChildren(...(mv ? [document.createTextNode('Next move: '), el('b', { text: mv['Unblock it'] }), document.createTextNode(' (' + mv.Project + ')')] : [document.createTextNode('No project is waiting on you.')]));
+    fill('home-todos', open.map(todoRow), 'No open to-dos.');
+    fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 160) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing waiting.');
+    fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
+  }
+
+  function renderMoney() {
+    const bal = (data.balances || []).map((r) => ({ r, v: num(r.Balance) })).filter((x) => x.v != null);
+    const total = bal.reduce((s, x) => s + x.v, 0);
+    const asOf = bal.map((x) => x.r['As of']).filter(Boolean).sort().pop();
+    $('money-status').textContent = bal.length ? 'Net worth ' + money(total) + (asOf ? ', as of ' + nice(asOf) : '') + '.' : 'No balances yet.';
+    const t = todayIso(), end = addDays(t, 14);
+    const subs = (data.subscriptions || []).filter((s) => s['Next charge'] && s['Next charge'] >= t && s['Next charge'] <= end && s.Status !== 'Cancelled').sort((a, b) => a['Next charge'].localeCompare(b['Next charge']));
+    const flagged = (data.subscriptions || []).filter((s) => s.Flag || s.Status === 'Check');
+    $('money-next').replaceChildren(...(flagged.length ? [document.createTextNode('Check: '), el('b', { text: flagged[0].Service }), document.createTextNode(' — ' + (flagged[0].Flag || 'marked Check'))] : [document.createTextNode('No flagged charges.')]));
+    fill('money-charges', subs.map((s) => el('li', null, el('span', { class: 'grow' }, s.Service, el('span', { class: 'sub', text: (s.Cadence || '') + (s['Billed through'] ? ' · ' + s['Billed through'] : '') })), el('span', { class: 'pill', text: nice(s['Next charge']) + (num(s.Amount) != null ? ' · ' + money(num(s.Amount)) : '') }))), 'Nothing charges in the next two weeks.');
+    fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner, x.r['Last 4']].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'No accounts yet.');
+  }
+
+  function renderBody() {
+    const grid = data.todayPlan || [];
+    const field = (name) => { const row = grid.find((r) => r[0] === name); return row ? row[1] : ''; };
+    const week = data.week || [];
+    const done = week.filter((w) => /done/i.test(w.Status || '')).length;
+    const planned = week.filter((w) => !/rest/i.test(w['Plan day'] || '') && w['Plan day']).length;
+    $('body-status').textContent = done + ' of ' + (planned || 4) + ' workouts done this week.';
+    $('body-session').textContent = field('Session') || 'Rest day';
+    $('body-focus').textContent = [field('Focus'), field('Est. minutes') ? field('Est. minutes') + ' min' : '', field('Done today') === 'Yes' ? 'done ✓' : ''].filter(Boolean).join(' · ');
+    const hi = grid.findIndex((r) => r[0] === 'Order');
+    const ex = hi >= 0 ? grid.slice(hi + 1).filter((r) => r[1]) : [];
+    $('body-ex').replaceChildren(...ex.slice(0, 12).map((r) => el('li', null, el('b', { text: r[1] }), ' ' + [r[2] && r[3] ? r[2] + ' × ' + r[3] : '', num(r[4]) ? r[4] + ' lb' : ''].filter(Boolean).join(' · '))));
+    const t = todayIso();
+    fill('body-week', week.map((w) => el('li', null, el('span', { class: 'grow' }, nice(w.Date) + ' — ' + (w.Session || ''), w['Est. minutes'] ? el('span', { class: 'sub', text: w['Est. minutes'] + ' min' }) : null), el('span', { class: 'pill' + (/done/i.test(w.Status || '') ? ' ok' : w.Date === t ? ' warn' : ''), text: w.Status || (w.Date === t ? 'Today' : /rest/i.test(w['Plan day'] || '') ? 'Rest' : w.Date < t ? 'Missed' : 'Planned') }))));
+    const rank = { Out: 0, Low: 1, 'On order': 2, 'In stock': 3 };
+    const pan = (data.pantry || []).filter((r) => r.Item).sort((a, b) => (rank[a.Status] ?? 4) - (rank[b.Status] ?? 4));
+    const shown = pan.filter((r) => r.Status !== 'In stock'), rest = pan.filter((r) => r.Status === 'In stock');
+    fill('body-pantry', shown.map((r) => el('li', null, el('span', { class: 'grow', text: r.Item }), el('span', { class: 'pill' + (r.Status === 'Low' || r.Status === 'Out' ? ' warn' : ''), text: r.Status }))).concat(rest.length ? [el('li', { class: 'empty', text: rest.length + ' more in stock: ' + rest.slice(0, 5).map((r) => r.Item.split(',')[0]).join(', ') + (rest.length > 5 ? '…' : '') })] : []), 'Pantry is empty.');
+    const ses = (data.sessions || []).slice(-8).reverse();
+    fill('body-history', ses.map((s) => el('li', null, el('span', { class: 'grow' }, s.Workout, el('span', { class: 'sub', text: [nice(s.Date), s['Duration (min)'] ? s['Duration (min)'] + ' min' : '', s.Sets ? s.Sets + ' sets' : '', s.Source].filter(Boolean).join(' · ') })))), 'No sessions yet.');
+  }
+
+  const ORDER = ['Facts to check', 'Author decisions', 'Continuity', 'Typos and slips', 'Bigger writing issues', 'Gut imagery'];
+  function bookState(r) { const s = String(r.Status || '').trim(); if (/rewrite later|parked/i.test(s)) return 'Parked'; if (/^open/i.test(s) || s === '') return 'Open'; return 'Settled'; }
+  function renderBook() {
+    const rows = (data.book || []).filter((r) => r['#'] || r['As written'] || r.Item);
+    const open = rows.filter((r) => bookState(r) === 'Open').sort((a, b) => ORDER.indexOf(a.list) - ORDER.indexOf(b.list) || (num(a['#']) || 0) - (num(b['#']) || 0));
+    const parked = rows.filter((r) => bookState(r) === 'Parked').length;
+    $('book-status').textContent = rows.length ? (rows.length - open.length - parked) + ' of ' + rows.length + ' checklist items settled; ' + open.length + ' open, ' + parked + ' parked.' : 'Checklist not loaded.';
+    const n = open[0];
+    $('book-next').textContent = n ? (n['As written'] || n.Item || n.Issue || Object.values(n).find((v) => typeof v === 'string' && v.length > 20) || '') : 'Nothing open. Only parked items remain.';
+    $('book-where').textContent = n ? n.list + ' ' + (n['#'] || '') + (n.Page ? ' · page ' + n.Page : '') : '';
+    fill('book-lists', ORDER.map((l) => { const c = open.filter((r) => r.list === l).length; return el('li', null, el('span', { class: 'grow', text: l }), el('span', { class: 'pill' + (c ? ' warn' : ' ok'), text: c ? c + ' open' : 'clear' })); }));
+  }
+
+  // ---------- system ----------
+  function xmr(values) {
+    if (values.length < 2) return null;
+    const mean = values.reduce((s, v) => s + v, 0) / values.length;
+    const mr = values.slice(1).map((v, i) => Math.abs(v - values[i]));
+    const mrBar = mr.reduce((s, v) => s + v, 0) / mr.length;
+    return { mean, lo: mean - 2.66 * mrBar, hi: mean + 2.66 * mrBar };
+  }
+  function signal(values, lim) {
+    if (!lim) return null;
+    const v = values[values.length - 1];
+    if (v > lim.hi) return 'Above limits';
+    if (v < lim.lo) return 'Below limits';
+    const last7 = values.slice(-7);
+    if (last7.length === 7 && (last7.every((x) => x > lim.mean) || last7.every((x) => x < lim.mean))) return 'Run of 7';
+    return null;
+  }
+  function chart(points, lim) {
+    const W = 300, H = 64, P = 4;
+    const vals = points.map((p) => p.v).concat(lim ? [lim.lo, lim.hi] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi) { lo -= 1; hi += 1; }
+    const x = (i) => P + (points.length < 2 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (points.length - 1));
+    const y = (v) => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('role', 'img');
+    const line = (y0, dash, color) => { const l = document.createElementNS(ns, 'line'); l.setAttribute('x1', P); l.setAttribute('x2', W - P); l.setAttribute('y1', y0); l.setAttribute('y2', y0); l.setAttribute('stroke', color); l.setAttribute('stroke-width', '1'); l.setAttribute('vector-effect', 'non-scaling-stroke'); if (dash) l.setAttribute('stroke-dasharray', '3 3'); svg.append(l); };
+    if (lim) { line(y(lim.mean), false, 'var(--line)'); line(y(lim.hi), true, 'var(--muted)'); line(y(lim.lo), true, 'var(--muted)'); }
+    const path = document.createElementNS(ns, 'polyline');
+    path.setAttribute('points', points.map((p, i) => x(i) + ',' + y(p.v)).join(' ')); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'var(--accent)'); path.setAttribute('stroke-width', '1.5'); path.setAttribute('vector-effect', 'non-scaling-stroke'); svg.append(path);
+    points.forEach((p, i) => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', x(i)); c.setAttribute('cy', y(p.v)); c.setAttribute('r', lim && (p.v > lim.hi || p.v < lim.lo) ? 3.5 : 2); c.setAttribute('fill', lim && (p.v > lim.hi || p.v < lim.lo) ? 'var(--bad)' : 'var(--accent)'); svg.append(c); });
+    svg.setAttribute('aria-label', points.length + ' daily values' + (lim ? ', average ' + lim.mean.toFixed(2) : ''));
+    return svg;
+  }
+  function renderSystem() {
+    const src = (data.sources || []).filter((r) => r['Source ID']);
+    const stale = src.filter((r) => r['Fresh?'] === 'Stale');
+    const fresh = src.filter((r) => r['Fresh?'] === 'Fresh');
+    const unknown = src.filter((r) => r['Fresh?'] === 'Unknown');
+    $('sys-status').textContent = stale.length ? plural(stale.length, 'source is', 'sources are') + ' out of date: ' + stale.map((r) => r.Source).join(', ') + '.' : fresh.length ? 'All ' + fresh.length + ' scheduled sources are up to date.' : 'Waiting for the first scheduled runs to report.';
+    $('sys-dot').hidden = !stale.length;
+    $('sys-sources').replaceChildren(...src.filter((r) => r['Fresh?'] !== 'n/a' || r.Status === 'Live').map((r) => el('span', { class: 'chip ' + (r['Fresh?'] === 'Fresh' ? 'ok' : r['Fresh?'] === 'Stale' ? 'bad' : r['Fresh?'] === 'Unknown' ? 'warn' : ''), title: (r.Notes || '') }, el('i'), r.Source + (r['Hours since success'] ? ' · ' + r['Hours since success'] + 'h' : r['Fresh?'] === 'Unknown' ? ' · no run yet' : ''))));
+    const since = Date.now() - 24 * 3600 * 1000;
+    const runs = (data.runs || []).filter((r) => r['Run ID']).filter((r) => { const d = new Date(String(r.Started).replace(' ', 'T')); return isNaN(d) || d.getTime() >= since; }).reverse();
+    fill('sys-runs', runs.map((r) => el('li', null, el('span', { class: 'grow' }, r.Adapter, el('span', { class: 'sub', text: [r.Started, r['Duration (min)'] ? r['Duration (min)'] + ' min' : '', r['Tool calls'] ? r['Tool calls'] + ' calls' : '', r.Note].filter(Boolean).join(' · ') })), el('span', { class: 'pill ' + (r.Status === 'OK' ? 'ok' : r.Status === 'Partial' || r.Status === 'Skipped' ? 'warn' : 'bad'), text: r.Status || '?' }))), 'No runs logged in the last day yet.');
+    // indicators
+    const inds = (data.lists || []).filter((r) => r.List === 'Indicator');
+    const health = data.health || [];
+    const box = $('sys-health');
+    box.replaceChildren(...inds.map((ind) => {
+      const pts = health.filter((h) => h.Indicator === ind.Value).map((h) => ({ d: h.Date, v: num(h.Value) })).filter((p) => p.v != null).sort((a, b) => a.d.localeCompare(b.d)).slice(-60);
+      const vals = pts.map((p) => p.v);
+      const lim = vals.length >= 15 ? xmr(vals.slice(0, -1)) : null;
+      const sig = signal(vals, lim);
+      return el('div', { class: 'ind' },
+        el('div', { class: 'h' }, el('span', null, el('b', { text: ind.Value }), el('span', { class: 'muted', text: ' · target ' + (ind.Target || '—') })),
+          el('span', { class: 'pill ' + (sig ? 'warn' : pts.length ? 'ok' : ''), text: sig || (pts.length >= 15 ? 'No change' : pts.length ? 'Baseline ' + pts.length + '/15' : 'No data yet') })),
+        pts.length ? chart(pts, lim) : null);
+    }));
+    fill('sys-friction', (data.friction || []).slice(-10).reverse().map((f) => el('li', null, el('span', { class: 'grow' }, f['What happened'], el('span', { class: 'sub', text: [f['Logged at'], f.Feature].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: f.Kind }))), 'No snags logged.');
+    fill('sys-releases', (data.releases || []).slice().reverse().slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r['Release ID'] + ' · ' + (r['What changed'] || '').slice(0, 120) + ((r['What changed'] || '').length > 120 ? '…' : ''), el('span', { class: 'sub', text: [r.Date, r['Indicator it should move'] ? 'should move ' + r['Indicator it should move'] : '', r['Review on'] ? 'review ' + nice(r['Review on']) : ''].filter(Boolean).join(' · ') })))), 'No releases yet.');
+    const bl = (data.backlog || []).filter((b) => !/^done$/i.test(b.Status || '') && !/folded/i.test(b.Status || '')).sort((a, b) => (num(b.Score) || 0) - (num(a.Score) || 0));
+    fill('sys-backlog', bl.map((b) => el('li', null, el('span', { class: 'grow' }, b.Idea, el('span', { class: 'sub', text: [b['Backlog ID'], b.Indicator, b.Score ? 'score ' + b.Score : ''].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: b.Status || '' }))), 'Backlog is empty.');
+  }
+
+  // ---------- wiring ----------
+  document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.go, true)));
+  $('refresh').addEventListener('click', () => load(true));
+  $('add-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const inp = $('add-text'), text = inp.value.trim(); if (!text) return;
+    const now = $('add-now').checked;
+    inp.disabled = true;
+    try {
+      await post({ action: 'todo', text, now, due: now ? todayIso() : '' });
+      inp.value = ''; $('add-now').checked = false; load(true);
+    } catch (e) { alertBanner('That didn’t save: ' + e.message); }
+    finally { inp.disabled = false; inp.focus(); }
+  });
+  $('setup-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    store.set('life.url', $('setup-url').value.trim()); store.set('life.key', $('setup-key').value.trim());
+    $('tabs').hidden = false; go('today', true); load(true);
+  });
+  $('forget').addEventListener('click', () => { store.del('life.url'); store.del('life.key'); store.del('life.cache'); data = null; showSetup(); });
+
+  const start = (location.hash || '').slice(1);
+  if (conn().url) { go(SCREENS.includes(start) ? start : 'today', false); if (data) render(); load(); } else showSetup();
+  setInterval(() => { if (document.visibilityState === 'visible' && conn().url) load(); }, POLL_MS);
+  setInterval(freshLine, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn().url && Date.now() - last > 20000) load(); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
