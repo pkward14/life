@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '31'; // bump with version.txt on every release
+  const BUILD = '32'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -144,6 +144,9 @@
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
+  // Claude's own to-dos (Who does it = Claude or Claude starts) stay off PK's lists until there's something only he can do
+  const claudes = (r) => !householdOnly() && !r._from && /^claude/i.test(String(r['Who does it'] || '').trim());
+  const yours = (r) => !claudes(r);
   // household docking: rows are Household unless marked Private; a household key only ever receives shared rows
   const isPrivate = (r) => String(r.Visibility || '').trim().toLowerCase() === 'private';
   const me = () => (data && data.me) || { who: 'PK', scope: 'all' };
@@ -203,7 +206,7 @@
     $('today-kick').textContent = GREET[part] + ' · ' + new Date(t + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     const admin = data.admin || [];
-    const needs = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= D)))
+    const needs = admin.filter((r) => isOpen(r) && yours(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= D)))
       .sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
     const dueOn = needs.filter((r) => r.Due === D);
     const byStart = (a, b) => mins(a.Start) - mins(b.Start);
@@ -300,7 +303,7 @@
       const todayWeek = (data.week || []).find((w) => w.Date === t) || {};
       const todaySession = field('Session') || todayWeek.Session || '';
       const todayDone = field('Done today') === 'Yes' || /done/i.test(todayWeek.Status || '');
-      const openNow = admin.filter((r) => isOpen(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= t)));
+      const openNow = admin.filter((r) => isOpen(r) && yours(r) && (r.Status === 'Needs action' || (r.Due && r.Due <= t)));
       // every row here is something to do: a link to act on it, or the to-dos themselves with their tick buttons
       const ask = (q) => 'https://claude.ai/new?q=' + encodeURIComponent(q);
       const act = (href, label) => el('a', { class: 'btn small', href, target: href.startsWith('http') ? '_blank' : null, rel: 'noopener', text: label });
@@ -376,14 +379,18 @@
   function renderHome() {
     document.querySelectorAll('#home-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.who === whoFilter)));
     const admin = (data.admin || []).concat(fromFeeds('admin')).filter(whoOk), projects = (data.projects || []).concat(fromFeeds('projects')).filter(whoOk);
-    const open = admin.filter(isOpen).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
-    const waiting = admin.filter((r) => r.Status === 'Waiting' || r.Status === 'Booked');
+    const open = admin.filter((r) => isOpen(r) && yours(r)).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
+    const waiting = admin.filter((r) => (r.Status === 'Waiting' || r.Status === 'Booked') && yours(r));
     const live = projects.filter((p) => p.Status !== 'Done');
     const stuck = live.filter((p) => p['Stuck on'] && p.Status !== 'Parked');
     $('home-status').textContent = plural(open.length, 'to-do', 'to-dos') + ' open, ' + waiting.length + ' waiting on others, ' + plural(stuck.length, 'project', 'projects') + ' stuck.';
     const mv = stuck.find((p) => p['Unblock it']);
     $('home-next').replaceChildren(...(mv ? [document.createTextNode('Next move: '), el('b', { text: mv['Unblock it'] }), document.createTextNode(' (' + mv.Project + ')')] : [document.createTextNode('No project is waiting on you.')]));
     fill('home-todos', open.map(todoRow), 'No open to-dos.');
+    const mineC = admin.filter((r) => claudes(r) && !/^(done|skipped|handled)$/i.test(r.Status || ''));
+    $('claude-fold').hidden = !mineC.length;
+    $('claude-title').textContent = 'Claude is on ' + plural(mineC.length, 'thing', 'things');
+    fill('claude-todos', mineC.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null), el('span', { class: 'pill', text: r.Status }))));
     fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 160) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing waiting.');
     fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
     renderPantry(); renderYeats();
@@ -539,7 +546,7 @@
     $('biz-status').textContent = owners.length
       ? plural(live.length, 'owner', 'owners') + ', ' + short(revenue) + ' in sales; ' + plural(thisWeek.length, 'sale', 'sales') + ' in the last 7 days.'
       : 'Pre-launch: ' + passed.length + ' of 5 testers through setup alone, ' + plural(wait.length, 'person', 'people') + ' on the waitlist.';
-    const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
+    const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r) && yours(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
     $('biz-next').textContent = todos[0] ? 'Next: ' + todos[0].Item + (todos[0].Due ? ' (' + nice(todos[0].Due) + ')' : '') : '';
     put('biz-kpis',
       kpi('Owners', String(live.length), owners.length - live.length ? (owners.length - live.length) + ' refunded' : null),
