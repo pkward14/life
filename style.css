@@ -9,8 +9,9 @@
   --serif: Fraunces, Georgia, "Times New Roman", serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #20231C; --panel: #2B2F26; --fg: #F1F2E9; --muted: #AFB4A1; --line: #454B3D; --accent: #E39486; --on-accent: #2B2620; --ok: #A9C08F; --warn: #E0A84A; --bad: #EF8A74; --tint: rgba(244,239,230,.06); }
+  :root:not([data-theme="light"]) { --bg: #20231C; --panel: #2B2F26; --fg: #F1F2E9; --muted: #AFB4A1; --line: #454B3D; --accent: #E39486; --on-accent: #2B2620; --ok: #A9C08F; --warn: #E0A84A; --bad: #EF8A74; --tint: rgba(244,239,230,.06); }
 }
+:root[data-theme="dark"] { --bg: #20231C; --panel: #2B2F26; --fg: #F1F2E9; --muted: #AFB4A1; --line: #454B3D; --accent: #E39486; --on-accent: #2B2620; --ok: #A9C08F; --warn: #E0A84A; --bad: #EF8A74; --tint: rgba(244,239,230,.06); }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.4; -webkit-text-size-adjust: 100%; }
 .app { max-width: 920px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 84px); }

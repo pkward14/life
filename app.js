@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '37'; // bump with version.txt on every release
+  const BUILD = '38'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -800,6 +800,11 @@
     linkCoach();
     $('tabs').hidden = false; $('sys-btn').hidden = false; go('today', true); load(true);
   });
+  // appearance: Auto follows the phone; Light/Dark stick on this device (tomten.theme)
+  const themeSeg = $('theme-seg');
+  const paintTheme = () => { const t = store.get('tomten.theme') || ''; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; themeSeg && themeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.themePick || '') === t))); };
+  themeSeg && themeSeg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { const t = b.dataset.themePick; if (t) store.set('tomten.theme', t); else store.del('tomten.theme'); paintTheme(); }));
+  paintTheme();
   $('forget').addEventListener('click', () => { store.del('life.url'); store.del('life.key'); store.del('life.cache'); data = null; showSetup(); });
 
   if (installHint) {

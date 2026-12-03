@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>tomten</title>
-<meta name="theme-color" content="#2B2620" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F4EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#20231C" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F1F2E9" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="tomten">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=30">
+<script>try{var th=localStorage.getItem("tomten.theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th;}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -183,6 +184,11 @@
     <div class="card"><h2>Backlog</h2><ul class="list" id="sys-backlog"></ul></div>
     <div class="card"><h2>Household</h2><p class="muted small">People whose systems dock to the Household. Their shared items show on Home, marked with their name.</p><ul class="list" id="sys-members"></ul></div>
     <div class="card"><h2>Who’s connected</h2><p class="muted small">Every key that reads your sheets, when it was last used, and failed attempts with a wrong key.</p><ul class="list" id="sys-access"></ul></div>
+    <div class="card"><h2>Appearance</h2><div class="seg" id="theme-seg" role="group" aria-label="Appearance">
+      <button type="button" data-theme-pick="">Auto</button>
+      <button type="button" data-theme-pick="light">Light</button>
+      <button type="button" data-theme-pick="dark">Dark</button>
+    </div><p class="muted small">Auto follows your phone. Light and dark stick on this device.</p></div>
     <details class="card fold" id="conn-fold"><summary>Connection and lock</summary>
       <p class="muted small">This app reads your sheets through your own Apps Script web app. This device’s key lives only on this device.</p>
       <p class="muted small" id="lock-state"></p>
@@ -212,6 +218,6 @@
     <button type="button" data-go="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span class="lbl">Projects</span></button>
   </nav>
 </div>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
