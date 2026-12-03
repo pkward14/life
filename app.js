@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '9'; // bump with version.txt on every release
+  const BUILD = '10'; // bump with version.txt on every release
   // New release published? Reload onto it (a fresh URL skips any cached copy).
   const checkVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : BUILD)
     .then((v) => { v = v.trim(); if (v && v !== BUILD && !sessionStorage.getItem('life.reloaded.' + v)) { try { sessionStorage.setItem('life.reloaded.' + v, '1'); } catch (_) {} location.replace(location.pathname + '?v=' + v + location.hash); } })
@@ -170,10 +170,12 @@
 
     // status line: one sentence, written for the moment
     const at = (r) => r ? r.Block + ' at ' + r.Start : '';
+    // the day's headline: its first fixed commitment, else its first block that isn't routine
+    const key = sched.find((r) => /appointment/i.test(r.Kind || '')) || sched.find((r) => !/family|food|travel/i.test(r.Kind || '')) || sched[0];
     let status;
     if (focus === 'tomorrow') {
       status = 'Tomorrow, ' + nice(tm) + ': ' + (session ? (restDay ? 'a rest day' : session + ' day') : 'no workout planned') +
-        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (sched[0] ? ', starting with ' + at(sched[0]) : '') + '.';
+        (dueOn.length ? ', ' + plural(dueOn.length, 'thing', 'things') + ' due' : '') + (key ? '. Big thing: ' + at(key) : '') + '.';
     } else if (part === 'morning' || part === 'night') {
       status = (needs.length ? plural(needs.length, 'thing needs', 'things need') + ' you today' : 'Nothing urgent today') + (nxt ? '. First up: ' + at(cur || nxt) : '') + '.';
     } else if (part === 'day') {
@@ -190,8 +192,8 @@
       hero.hidden = false;
       hero.replaceChildren(...[
         el('p', { class: 'kick', text: 'Tomorrow · ' + nice(tm) }),
-        el('h2', { text: sched[0] ? sched[0].Block : session || 'An open day' }),
-        el('p', { class: 'muted', text: sched[0] ? sched[0].Start + (sched[0]['What to do'] ? ' · ' + sched[0]['What to do'] : '') : 'The 6:51 AM run fills in the hour-by-hour plan.' }),
+        el('h2', { text: key ? key.Block : session || 'An open day' }),
+        el('p', { class: 'muted', text: key ? key.Start + (key['What to do'] ? ' · ' + key['What to do'] : '') : 'Tomorrow’s plan is drafted at 5:07 PM.' }),
         meal.Breakfast ? el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast) : null,
         meal['Cooking to-do today'] ? el('p', null, el('b', { text: 'Also tomorrow: ' }), meal['Cooking to-do today']) : null,
         meal['How to make it'] && /freezer|thaw|batch|prep/i.test(meal['How to make it'] + meal.Breakfast) ? el('p', { class: 'muted', text: 'Tonight: check it’s ready — ' + meal['How to make it'] }) : null].filter(Boolean));
