@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '43'; // bump with version.txt on every release
+  const BUILD = '44'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -188,6 +188,7 @@
     if (cur && SCREENS.includes(cur) && !has(cur)) go('today', true);
     $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
     if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
+    renderName();
     if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderDev(); renderSystem(); }
     renderHome(); renderMoney();
   }
@@ -694,6 +695,12 @@
     box.replaceChildren(...groups);
   }
 
+  // The owner's own name for their tomten (K-068), from System > Read me "Your tomten's name". tomten if blank.
+  function renderName() {
+    const n = String((data && data.name) || '').trim().slice(0, 30) || 'tomten';
+    if ($('brand-name')) $('brand-name').textContent = n;
+    document.title = n;
+  }
   function renderSystem() {
     const src = (data.sources || []).filter((r) => r['Source ID']);
     const stale = src.filter((r) => r['Fresh?'] === 'Stale');
