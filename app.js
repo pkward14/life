@@ -135,14 +135,15 @@
   }
 
   // ---------- screens ----------
-  const SCREENS = ['today', 'home', 'money', 'body', 'book', 'business', 'system'];
+  const SCREENS = ['today', 'home', 'money', 'body', 'book', 'business', 'dev', 'system'];
+  const PROJ = ['book', 'business', 'dev'];
   function go(name, push) {
     if (push && installHint) { installHint = false; $('banner').hidden = true; }
     if (name === 'projects') name = store.get('life.proj') || 'book';
     if (!SCREENS.includes(name)) name = 'today';
-    if (!has(name)) name = name === 'book' && has('business') ? 'business' : name === 'business' && has('book') ? 'book' : 'today';
-    if (name === 'book' || name === 'business') store.set('life.proj', name);
-    const tab = name === 'book' || name === 'business' ? 'projects' : name;
+    if (!has(name)) name = PROJ.includes(name) ? (PROJ.find(has) || 'today') : 'today';
+    if (PROJ.includes(name)) store.set('life.proj', name);
+    const tab = PROJ.includes(name) ? 'projects' : name;
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
     document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== tab) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
     $('sys-btn').setAttribute('aria-pressed', String(name === 'system'));
@@ -167,7 +168,9 @@
   // never sees PK's Body, Book or kit-business screens, and PK sees everything his engine sends.
   const has = (name) => {
     if (!data) return true;
-    if (name === 'projects') return has('book') || has('business');
+    if (name === 'projects') return PROJ.some(has);
+    // tomten dev: PK's build board, shown only when his System Lists has the row Screen | tomten dev
+    if (name === 'dev') return !!window.TomtenDev && (data.lists || []).some((r) => r.List === 'Screen' && r.Value === 'tomten dev') && !!(data.backlog || []).length;
     if (name === 'body') return !!((data.week || []).length || (data.sessions || []).length);
     if (name === 'book') return !!(data.book || []).length;
     if (name === 'business') return 'bizOwners' in data || !!((data.bizWeekly || []).length || (data.bizSales || []).length || (data.bizInvoices || []).length);
@@ -177,14 +180,14 @@
     if (!data) return;
     const hh = householdOnly();
     document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = (hh && !['home', 'money'].includes(b.dataset.go)) || !has(b.dataset.go); });
-    // Projects holds Book and Business; its switch only shows when both are there
-    document.querySelectorAll('.proj-seg').forEach((g) => { g.hidden = !(has('book') && has('business')); });
+    // Projects holds Book, Business and tomten dev; the switch shows when two or more are there
+    document.querySelectorAll('.proj-seg').forEach((g) => { g.hidden = PROJ.filter(has).length < 2; g.querySelectorAll('button').forEach((b) => { b.hidden = !has(b.dataset.proj); }); });
     $('sys-btn').hidden = hh;
     const cur = (location.hash || '').slice(1);
     if (cur && SCREENS.includes(cur) && !has(cur)) go('today', true);
     $('home-seg').hidden = hh; $('add-private-wrap').hidden = hh;
     if (hh && !['home', 'money'].includes((location.hash || '').slice(1))) go('home', true);
-    if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderSystem(); }
+    if (!hh) { renderToday(); renderBody(); renderBook(); renderBusiness(); renderDev(); renderSystem(); }
     renderHome(); renderMoney();
   }
 
@@ -546,6 +549,10 @@
 
   const ORDER = ['Facts to check', 'Author decisions', 'Continuity', 'Typos and slips', 'Bigger writing issues', 'Gut imagery'];
   function bookState(r) { const s = String(r.Status || '').trim(); if (/rewrite later|parked/i.test(s)) return 'Parked'; if (/^open/i.test(s) || s === '') return 'Open'; return 'Settled'; }
+  function renderDev() {
+    if (!has('dev')) return;
+    window.TomtenDev.render($('dev-board'), { backlog: data.backlog || [], releases: data.releases || [], tasks: data.admin || [], today: todayIso() });
+  }
   function renderBook() {
     const rows = (data.book || []).filter((r) => r['#'] || r['As written'] || r.Item);
     const open = rows.filter((r) => bookState(r) === 'Open').sort((a, b) => ORDER.indexOf(a.list) - ORDER.indexOf(b.list) || (num(a['#']) || 0) - (num(b['#']) || 0));

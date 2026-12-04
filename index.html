@@ -129,6 +129,7 @@
     <div class="seg proj-seg" role="group" aria-label="Project">
       <button type="button" data-proj="book" aria-pressed="true">Book</button>
       <button type="button" data-proj="business" aria-pressed="false">Business</button>
+      <button type="button" data-proj="dev" aria-pressed="false">tomten dev</button>
     </div>
     <p class="status" id="book-status">—</p>
     <div class="card hero">
@@ -145,6 +146,7 @@
     <div class="seg proj-seg" role="group" aria-label="Project">
       <button type="button" data-proj="book" aria-pressed="false">Book</button>
       <button type="button" data-proj="business" aria-pressed="true">Business</button>
+      <button type="button" data-proj="dev" aria-pressed="false">tomten dev</button>
     </div>
     <p class="status" id="biz-status">—</p>
     <p class="next" id="biz-next">—</p>
@@ -164,6 +166,17 @@
       <div class="card"><h2>Latest owners</h2><ul class="list" id="biz-owners"></ul></div>
     </div>
   </section>
+
+  <!-- DEV (PK's own app only: build_owner_app.py strips this block) -->
+  <section class="screen" id="dev" data-title="tomten dev" hidden>
+    <div class="seg proj-seg" role="group" aria-label="Project">
+      <button type="button" data-proj="book" aria-pressed="false">Book</button>
+      <button type="button" data-proj="business" aria-pressed="false">Business</button>
+      <button type="button" data-proj="dev" aria-pressed="true">tomten dev</button>
+    </div>
+    <div id="dev-board"></div>
+  </section>
+  <!-- /DEV -->
 
   <!-- SYSTEM -->
   <section class="screen" id="system" data-title="System" hidden>
@@ -218,6 +231,7 @@
     <button type="button" data-go="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span class="lbl">Projects</span></button>
   </nav>
 </div>
-<script src="app.js?v=32"></script>
+<script src="devboard.js?v=1"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
