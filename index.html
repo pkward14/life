@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap">
 <script>try{var th=localStorage.getItem("tomten.theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th;}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -52,7 +52,7 @@
     <div class="card">
       <h2 id="needs-title">Needs you</h2>
       <form class="add" id="add-form" autocomplete="off">
-        <input id="add-text" type="text" placeholder="Tell tomten: a to-do, a meal, ‘we’re out of milk’…" aria-label="Tell tomten" enterkeyhint="done">
+        <input id="add-text" type="text" placeholder="Tell tomten…" aria-label="Tell tomten" enterkeyhint="done">
         <label class="chk"><input id="add-now" type="checkbox"> Today</label>
         <label class="chk" id="add-private-wrap"><input id="add-private" type="checkbox"> Just me</label>
       </form>
@@ -62,7 +62,7 @@
       <div class="card"><h2 id="workout-title">Workout</h2><div id="today-workout"></div></div>
       <div class="card"><h2 id="food-title">Food</h2><div id="today-food"></div></div>
     </div>
-    <div class="card" id="today-wrap" hidden><h2>Wrapping up today</h2><ul class="list" id="today-wrap-list"></ul></div>
+    <div class="card" id="today-wrap" hidden><h2>Wrap up</h2><ul class="list" id="today-wrap-list"></ul></div>
     <details class="card fold" id="plan-fold">
       <summary id="plan-title">Hour by hour</summary>
       <ul class="list plan" id="today-plan"></ul>
@@ -74,13 +74,13 @@
     <p class="status" id="home-status">—</p>
     <p class="next" id="home-next">—</p>
     <div class="seg" id="home-seg" role="group" aria-label="Whose">
-      <button type="button" data-who="all">Everything</button>
+      <button type="button" data-who="all">All</button>
       <button type="button" data-who="household">Shared</button>
-      <button type="button" data-who="private">Just me</button>
+      <button type="button" data-who="private">Mine</button>
     </div>
     <div class="card"><h2>To-dos</h2><ul class="list" id="home-todos"></ul></div>
     <details class="card fold" id="claude-fold" hidden><summary id="claude-title">Claude is on it</summary><ul class="list" id="claude-todos"></ul></details>
-    <div class="card"><h2>Waiting on others</h2><ul class="list" id="home-waiting"></ul></div>
+    <div class="card"><h2>Waiting</h2><ul class="list" id="home-waiting"></ul></div>
     <div class="card" id="home-yeats-card" hidden><h2>Yeats</h2><div id="home-yeats"></div></div>
     <div class="card" id="home-pantry-card"><h2>Pantry</h2><p class="muted small" id="home-pantry-note"></p><div id="home-pantry"></div></div>
     <div class="card"><h2>Projects</h2><ul class="list" id="home-projects"></ul></div>
@@ -90,19 +90,19 @@
   <section class="screen" id="money" data-title="Money" hidden>
     <p class="status" id="money-status">—</p>
     <p class="next" id="money-next">—</p>
-    <div class="card hero" id="fin-card"><h2 id="fin-title">Budget pace</h2><p class="muted small" id="fin-src">From your Finances sheet.</p><div id="fin-spend"></div></div>
+    <div class="card hero" id="fin-card"><h2 id="fin-title">Budget pace</h2><div id="fin-spend"></div></div>
     <div class="grid2" id="fin-grid">
-      <div class="card"><h2>Monthly bills against budget</h2><div id="fin-bills"></div></div>
-      <div class="card"><h2>Fixed costs this year</h2><ul class="list" id="fin-fixed"></ul></div>
+      <div class="card"><h2>Monthly bills</h2><div id="fin-bills"></div></div>
+      <div class="card"><h2>Fixed costs</h2><ul class="list" id="fin-fixed"></ul></div>
     </div>
-    <div class="card"><h2>Spending this month</h2><div id="money-spend"></div></div>
+    <div class="card" id="money-spend-card"><h2>This month</h2><div id="money-spend"></div></div>
     <div class="grid2">
-      <div class="card"><h2>Charging in the next 14 days</h2><ul class="list" id="money-charges"></ul></div>
-      <div class="card"><h2>Credit cards</h2><ul class="list" id="money-cards"></ul></div>
+      <div class="card"><h2>Upcoming charges</h2><ul class="list" id="money-charges"></ul></div>
+      <div class="card"><h2>Cards</h2><ul class="list" id="money-cards"></ul></div>
     </div>
     <h3 class="section">Net worth</h3>
     <div class="kpis" id="money-kpis"></div>
-    <div class="card" id="money-trend-card"><h2>Invested, by month</h2><div id="money-trend"></div><p class="muted small" id="money-trend-note"></p></div>
+    <div class="card" id="money-trend-card"><h2>Invested</h2><div id="money-trend"></div><p class="muted small" id="money-trend-note"></p></div>
     <details class="card fold"><summary>All accounts</summary><ul class="list" id="money-accounts"></ul></details>
   </section>
 
@@ -114,15 +114,14 @@
       <h2 id="body-session">—</h2>
       <p class="muted" id="body-focus"></p>
       <div class="actions">
-        <a class="btn" href="https://claude.ai/new?q=begin%20workout" id="workout-link" target="_blank" rel="noopener">Begin workout</a>
-        <a class="btn ghost" href="coach/" id="coach-link">Coached practice</a>
+        <a class="btn" href="https://claude.ai/new?q=begin%20workout" id="workout-link" target="_blank" rel="noopener">Start</a>
+        <a class="btn ghost" href="coach/" id="coach-link">Coach</a>
       </div>
       <ol class="ex" id="body-ex"></ol>
     </div>
     <div class="grid2">
       <div class="card"><h2>This week</h2><ul class="list" id="body-week"></ul></div>
-      <div class="card"><h2>In the kitchen</h2><ul class="list" id="body-pantry"></ul></div>
-    </div>
+          </div>
     <div class="card"><h2>Recent sessions</h2><ul class="list" id="body-history"></ul></div>
   </section>
 
@@ -135,12 +134,11 @@
     </div>
     <p class="status" id="book-status">—</p>
     <div class="card hero">
-      <p class="kick">Next to rule on</p>
+      <p class="kick">Next</p>
       <p class="big" id="book-next">—</p>
       <p class="muted" id="book-where"></p>
-      <p class="muted">Say “next book item” in Claude to work it.</p>
     </div>
-    <div class="card"><h2>Open by list</h2><ul class="list" id="book-lists"></ul></div>
+    <div class="card"><h2>Open</h2><ul class="list" id="book-lists"></ul></div>
   </section>
 
   <!-- BUSINESS -->
@@ -151,22 +149,22 @@
       <button type="button" data-proj="dev" aria-pressed="false">tomten dev</button>
     </div>
     <p class="status" id="biz-status">—</p>
-    <p class="next" id="biz-next">—</p>
+    <p class="next" id="biz-next"></p>
     <div class="kpis" id="biz-kpis"></div>
     <div class="grid2">
-      <div class="card" id="biz-testers-card"><h2>Launch gate: testers</h2><ul class="list" id="biz-testers"></ul></div>
-      <div class="card" id="biz-g-invoices-card" hidden><h2>Owed to you</h2><ul class="list" id="biz-g-invoices"></ul></div>
-      <div class="card"><h2>Business to-dos</h2><ul class="list" id="biz-todos"></ul></div>
+      <div class="card" id="biz-testers-card"><h2>Testers</h2><ul class="list" id="biz-testers"></ul></div>
+      <div class="card" id="biz-g-invoices-card" hidden><h2>Owed</h2><ul class="list" id="biz-g-invoices"></ul></div>
+      <div class="card"><h2>To-dos</h2><ul class="list" id="biz-todos"></ul></div>
     </div>
-    <div class="card"><h2>Sales by week</h2><div id="biz-trend"></div><p class="muted small" id="biz-trend-note"></p></div>
-    <div class="card" id="biz-g-costs-card" hidden><h2>Costs this year</h2><p class="muted small" id="biz-g-costs-sum"></p><ul class="list" id="biz-g-costs"></ul></div>
+    <div class="card" id="biz-trend-card"><h2 id="biz-trend-title">Sales</h2><div id="biz-trend"></div></div>
+    <div class="card" id="biz-g-costs-card" hidden><h2>Costs</h2><p class="figure" id="biz-g-costs-sum"></p><ul class="list" id="biz-g-costs"></ul></div>
     <div class="grid2" id="biz-g-grid" hidden>
       <div class="card"><h2>Coming up</h2><ul class="list" id="biz-g-bookings"></ul></div>
-      <div class="card"><h2>Reviews to answer</h2><ul class="list" id="biz-g-reviews"></ul></div>
+      <div class="card"><h2>Reviews</h2><ul class="list" id="biz-g-reviews"></ul></div>
     </div>
     <div class="grid2" id="biz-pk-grid">
-      <div class="card"><h2>Ads, best first</h2><ul class="list" id="biz-ads"></ul></div>
-      <div class="card"><h2>Latest owners</h2><ul class="list" id="biz-owners"></ul></div>
+      <div class="card"><h2>Ads</h2><ul class="list" id="biz-ads"></ul></div>
+      <div class="card"><h2>Owners</h2><ul class="list" id="biz-owners"></ul></div>
     </div>
   </section>
 
@@ -185,32 +183,31 @@
   <section class="screen" id="system" data-title="System" hidden>
     <p class="status" id="sys-status">—</p>
     <div class="chips" id="sys-sources"></div>
-    <div class="card"><h2>Runs, last 24 hours</h2><ul class="list" id="sys-runs"></ul></div>
+    <details class="card fold"><summary>Last 24 hours</summary><ul class="list" id="sys-runs"></ul></details>
     <div class="kpis" id="sys-kpis"></div>
     <div class="grid2">
-      <div class="card"><h2>Where time is lost</h2><p class="muted small">Snags by kind, with the minutes they cost. Fix the top bar first.</p><div id="sys-pareto"></div></div>
-      <div class="card"><h2>Hotspots</h2><p class="muted small">Features with the most snags.</p><div id="sys-hot"></div></div>
+      <div class="card"><h2>Time lost</h2><div id="sys-pareto"></div></div>
+      <div class="card"><h2>Hotspots</h2><div id="sys-hot"></div></div>
     </div>
-    <div class="card"><h2>Scheduled work</h2><ul class="list" id="sys-adapters"></ul></div>
-    <div class="card"><h2>Health indicators</h2><p class="muted small">Each chart shows the daily value with its average and natural limits (average ± 2.66 × average moving range). A point outside the limits, or 7 in a row on one side, is a real change. Limits appear after 15 days.</p><div id="sys-health"></div></div>
+    <div class="card"><h2>Routines</h2><ul class="list" id="sys-adapters"></ul></div>
+    <div class="card"><h2>Health</h2><div id="sys-health"></div></div>
     <div class="grid2">
-      <div class="card"><h2>Latest snags</h2><ul class="list" id="sys-friction"></ul></div>
-      <div class="card"><h2>Releases</h2><ul class="list" id="sys-releases"></ul></div>
+      <div class="card"><h2>Snags</h2><ul class="list" id="sys-friction"></ul></div>
+      <details class="card fold"><summary>Releases</summary><ul class="list" id="sys-releases"></ul></details>
     </div>
-    <div class="card"><h2>Backlog</h2><ul class="list" id="sys-backlog"></ul></div>
-    <div class="card" id="sys-rules-card" hidden><h2>Your rules</h2><p class="muted small">How tomten behaves for you, in plain words. Tap a switch to turn it on or off. To change anything else, tell your Claude, for example “no notifications after 8 PM”.</p><div id="sys-rules"></div></div>
-    <div class="card"><h2>Household</h2><p class="muted small">People whose systems dock to the Household. Their shared items show on Home, marked with their name.</p><ul class="list" id="sys-members"></ul></div>
-    <div class="card"><h2>Who’s connected</h2><p class="muted small">Every key that reads your sheets, when it was last used, and failed attempts with a wrong key.</p><ul class="list" id="sys-access"></ul></div>
+    <details class="card fold"><summary>Backlog</summary><ul class="list" id="sys-backlog"></ul></details>
+    <div class="card" id="sys-rules-card" hidden><h2>Rules</h2><div id="sys-rules"></div></div>
+    <div class="card"><h2>Household</h2><ul class="list" id="sys-members"></ul></div>
+    <div class="card"><h2>Devices</h2><ul class="list" id="sys-access"></ul></div>
     <div class="card"><h2>Appearance</h2><div class="seg" id="theme-seg" role="group" aria-label="Appearance">
       <button type="button" data-theme-pick="">Auto</button>
       <button type="button" data-theme-pick="light">Light</button>
       <button type="button" data-theme-pick="dark">Dark</button>
-    </div><p class="muted small">Auto follows your phone. Light and dark stick on this device.</p></div>
-    <details class="card fold" id="conn-fold"><summary>Connection and lock</summary>
-      <p class="muted small">This app reads your sheets through your own Apps Script web app. This device’s key lives only on this device.</p>
+    </div></div>
+    <details class="card fold" id="conn-fold"><summary>This device</summary>
       <p class="muted small" id="lock-state"></p>
       <div class="actions"><button class="btn" id="lock-toggle" type="button">Turn on Face ID lock</button></div>
-      <button class="btn ghost" id="forget" type="button">Forget this device's link</button>
+      <button class="btn ghost" id="forget" type="button">Disconnect</button>
     </details>
   </section>
 
@@ -218,10 +215,10 @@
   <section class="screen" id="setup" hidden>
     <div class="card">
       <h2>Connect tomten</h2>
-      <p class="muted" id="setup-note">Paste the setup link Claude gave you. You only do this once per device.</p>
+      <p class="muted" id="setup-note">Paste the link from Claude.</p>
       <form id="setup-form" class="stack">
-        <input id="setup-url" type="text" placeholder="Paste your setup link (or the web app URL)" required>
-        <input id="setup-key" type="text" placeholder="Key (not needed with a setup link)">
+        <input id="setup-url" type="text" placeholder="Setup link" aria-label="Setup link" required>
+        <input id="setup-key" type="text" placeholder="Key (optional)" aria-label="Key">
         <button class="btn" type="submit">Connect</button>
       </form>
     </div>
@@ -236,7 +233,7 @@
     <button type="button" data-go="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span class="lbl">Projects</span></button>
   </nav>
 </div>
-<script src="devboard.js?v=1"></script>
-<script src="app.js?v=39"></script>
+<script src="devboard.js?v=2"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>

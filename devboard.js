@@ -139,15 +139,13 @@
     const pct = list.length ? Math.round(done / list.length * 100) : 0;
     const test = list.filter((i) => i.stage === 'test').length;
     const later = M.items.filter((i) => i.stack === stack && !i.launch).length;
-    const line = stack === 'tomten'
-      ? (test ? plural(test, 'item is', 'items are') + ' built but untested: the first real install proves them. ' : '') + (later ? later + ' more are planned for after launch.' : '')
-      : 'Your own system, where changes land first before they ship to tomten.';
+    const line = [test ? test + ' untested' : '', later ? later + ' after launch' : ''].filter(Boolean).join(' · ');
     return el('div', { class: 'tdv-card tdv-stack' },
       el('h4', { text: stack }),
-      el('p', { class: 'tdv-sub', text: stack === 'tomten' ? 'Launch scope (v1.0), Jan 17' : 'Every B- row' }),
-      el('div', { style: 'display:flex;align-items:baseline;gap:10px;margin-top:10px' }, el('span', { class: 'tdv-big', text: pct + '%' }), el('span', { class: 'tdv-sub', text: done + ' of ' + list.length + ' done' })),
+      stack === 'tomten' ? el('p', { class: 'tdv-sub', text: 'v1.0 · Jan 17' }) : null,
+      el('div', { style: 'display:flex;align-items:baseline;gap:10px;margin-top:10px' }, el('span', { class: 'tdv-big', text: pct + '%' }), el('span', { class: 'tdv-sub', text: done + ' of ' + list.length })),
       stageBar(list),
-      el('p', { class: 'tdv-sub', style: 'margin-top:8px', text: line }));
+      line ? el('p', { class: 'tdv-sub', style: 'margin-top:8px', text: line }) : null);
   }
 
   function taskLi(t, i) {
@@ -185,25 +183,24 @@
   function paceCard(M, P, launchOpen) {
     const max = Math.max(1, ...P.days.map((x) => Math.max(x.raised, x.moved)));
     const net = P.rate - P.inflow;
-    let proj = 'Not enough history to project yet.';
+    let proj = '';
     if (P.rate > 0 && launchOpen) {
       const daysNeeded = net > 0 ? Math.ceil(launchOpen / net) : null;
-      proj = daysNeeded ? 'At this pace, net of new rows, the open launch items clear around ' + nice(addDays(M.today, daysNeeded)) + (addDays(M.today, daysNeeded) <= M.launch ? ', before launch.' : ', after launch.') : 'New rows are arriving as fast as old ones close, so the launch list is not shrinking yet.';
+      proj = daysNeeded ? 'Clears ' + nice(addDays(M.today, daysNeeded)) + (addDays(M.today, daysNeeded) <= M.launch ? ', before launch' : ', after launch') : 'Not shrinking yet';
     }
     return el('div', { class: 'tdv-card' },
-      el('h3', { text: 'Pace, day by day' }),
+      el('h3', { text: 'Pace' }),
       el('div', { class: 'tdv-kpis' },
-        el('div', { class: 'tdv-kpi' }, el('b', { text: P.rate.toFixed(1) }), el('span', { text: 'rows built or done a day' })),
-        el('div', { class: 'tdv-kpi' }, el('b', { text: P.inflow.toFixed(1) }), el('span', { text: 'new rows raised a day' })),
-        el('div', { class: 'tdv-kpi' }, el('b', { text: (net >= 0 ? '+' : '') + net.toFixed(1) }), el('span', { text: 'net a day (above zero shrinks the list)' }))),
+        el('div', { class: 'tdv-kpi' }, el('b', { text: P.rate.toFixed(1) }), el('span', { text: 'done a day' })),
+        el('div', { class: 'tdv-kpi' }, el('b', { text: P.inflow.toFixed(1) }), el('span', { text: 'new a day' })),
+        el('div', { class: 'tdv-kpi' }, el('b', { text: (net >= 0 ? '+' : '') + net.toFixed(1) }), el('span', { text: proj || 'net a day' }))),
       el('div', { class: 'tdv-days' }, P.days.map((x) => el('div', { class: 'tdv-day' },
         el('span', { class: 'd', text: wk(x.d) + ' ' + nice(x.d) }),
         el('span', { class: 'tdv-pair', title: x.moved + ' moved to built or done, ' + x.raised + ' raised' },
           el('i', { style: 'width:' + (x.moved / max * 100) + '%;background:var(--ok)' }),
           el('i', { style: 'width:' + (x.raised / max * 100) + '%;background:var(--accent);opacity:.55' })),
         el('span', { class: 'r', text: x.rel ? plural(x.rel, 'rel.', 'rel.') : '' })))),
-      el('div', { class: 'tdv-key', style: 'margin-top:10px' }, el('span', null, el('b', { style: 'background:var(--ok)' }), 'built or done'), el('span', null, el('b', { style: 'background:var(--accent);opacity:.55' }), 'raised'), el('span', { text: 'rel. = releases shipped' })),
-      el('p', { class: 'tdv-sub', style: 'margin-top:10px', text: proj + ' Averages use the last ' + Math.min(7, P.days.length) + ' days.' + (P.undated ? ' ' + P.undated + ' older rows have no Added on and are left out of "raised".' : '') }));
+      el('div', { class: 'tdv-key', style: 'margin-top:10px' }, el('span', null, el('b', { style: 'background:var(--ok)' }), 'done'), el('span', null, el('b', { style: 'background:var(--accent);opacity:.55' }), 'new')));
   }
 
   function limbo(M, scope) {
@@ -226,7 +223,7 @@
     const span = Math.max(DAY, ms(hi) - ms(lo)), x = (d) => (ms(d) - ms(lo)) / span * 100;
     const col = Object.fromEntries(STAGES.map(([k, , c]) => [k, c]));
     return el('div', { class: 'tdv-tl' },
-      el('p', { class: 'tdv-sub', text: nice(lo) + ' to ' + nice(hi) + '. Solid line today, dashed launch.' }),
+      
       dated.map((i) => { const s = i.start || i.target, l = x(s), w = Math.max(x(i.target) - l, 1.2);
         return el('div', { class: 'tdv-tlrow', title: i.status },
           el('span', { class: i.late ? 'tdv-late' : '', text: i.id + ' ' + short(i.idea, 40) }),
@@ -245,35 +242,35 @@
       const tomDone = tom.filter((i) => i.stage === 'done').length, tomOpen = tom.length - tomDone;
       const toLaunch = Math.round((ms(M.launch) - ms(M.today)) / DAY);
       const late = M.items.filter((i) => i.late && scope(i)).length;
-      const head = 'tomten launch: ' + tomDone + ' of ' + tom.length + ' done, ' + (toLaunch > 0 ? toLaunch + ' days left' : 'launch day') + '. ' + plural(taps.length, 'thing waits', 'things wait') + ' on you' + (late ? ', ' + late + ' past target.' : '.');
+      const head = (toLaunch > 0 ? toLaunch + ' days to launch' : 'Launch day') + (late ? ' · ' + late + ' late' : '');
       const Q = queue(M, scope), P = pace(M, scope), L = limbo(M, scope);
       const seg = el('div', { class: 'tdv-seg', role: 'group', 'aria-label': 'Stack' }, [['all', 'Both'], ['tomten', 'tomten'], ['Ragnar', 'Ragnar']].map(([k, l]) => {
         const b = el('button', { type: 'button', 'aria-pressed': String(view === k), text: l });
         b.addEventListener('click', () => { view = k; store.set('tdv.view', k); draw(); }); return b; }));
-      const stages = el('div', { class: 'tdv-card' }, el('h3', { text: 'Everything, by stage' }),
+      const stages = el('div', { class: 'tdv-card' }, el('h3', { text: 'All' }),
         STAGES.map(([k, l]) => { const rows = M.items.filter((i) => i.stage === k && scope(i)); if (!rows.length) return null;
           return el('details', k === 'wait' ? { open: '' } : null, el('summary', { text: l + ' (' + rows.length + ')' }),
-            el('ul', { class: 'tdv-list' }, rows.map((i) => el('li', null, el('span', { class: 'g' }, short(i.idea, 110), el('span', { class: 's', text: [i.id, i.status, i.target ? 'target ' + nice(i.target) : '', i.done ? 'done ' + nice(i.done) : ''].filter(Boolean).join(' · ') })))))); }));
+            el('ul', { class: 'tdv-list' }, rows.map((i) => el('li', null, el('span', { class: 'g' }, short(i.idea, 110), el('span', { class: 's', text: [i.id, i.target ? nice(i.target) : ''].filter(Boolean).join(' · ') })))))); }));
       const health = M.bad.length
-        ? el('p', { class: 'tdv-sub', text: 'Data to tidy (check C27): ' + M.bad.slice(0, 6).join('; ') + (M.bad.length > 6 ? '; and ' + (M.bad.length - 6) + ' more' : '') + '.' })
-        : el('p', { class: 'tdv-sub tdv-ok', text: 'Backlog data is clean: every status is allowed and every closed row is dated.' });
+        ? el('p', { class: 'tdv-sub', text: 'To tidy: ' + M.bad.slice(0, 6).join('; ') + (M.bad.length > 6 ? '; +' + (M.bad.length - 6) : '') })
+        : null;
       root.replaceChildren(el('div', { class: 'tdv' },
         el('p', { class: 'tdv-head', text: head }),
         seg,
         el('div', { class: 'tdv-two' }, view !== 'Ragnar' ? stackCard(M, 'tomten', tom) : null, view !== 'tomten' ? stackCard(M, 'Ragnar', rag) : null),
         el('div', { class: 'tdv-two' },
-          el('div', { class: 'tdv-card' }, el('h3', { text: 'Waiting on you, most unblocking first' }),
-            taps.length ? el('ul', { class: 'tdv-list' }, taps.slice(0, 8).map(taskLi)) : el('p', { class: 'tdv-sub', text: 'Nothing is waiting on you.' })),
-          el('div', { class: 'tdv-card' }, el('h3', { text: 'Up next, in priority order' }),
+          el('div', { class: 'tdv-card' }, el('h3', { text: 'On you' }),
+            taps.length ? el('ul', { class: 'tdv-list' }, taps.slice(0, 8).map(taskLi)) : el('p', { class: 'tdv-sub', text: 'Nothing.' })),
+          el('div', { class: 'tdv-card' }, el('h3', { text: 'Up next' }),
             el('ul', { class: 'tdv-list' }, Q.map((q, i) => el('li', null, el('span', { class: 'tdv-n', text: String(i + 1) }),
               el('span', { class: 'g' }, q.title, el('span', { class: 's' + (q.late ? ' tdv-late' : ''), text: [q.id, q.due ? (q.late ? 'was due ' : 'due ') + nice(q.due) : '', q.unblocks ? 'unblocks ' + q.unblocks : '', view === 'all' ? q.stack : ''].filter(Boolean).join(' · ') })),
               el('span', { class: 'tdv-pill' + (q.late ? ' bad' : ''), text: q.who })))))),
         paceCard(M, P, view === 'Ragnar' ? rag.filter((i) => i.open).length : tomOpen),
-        el('div', { class: 'tdv-card' }, el('h3', { text: 'Started, not finished' }),
+        el('div', { class: 'tdv-card' }, el('h3', { text: 'In flight' }),
           L.length ? el('ul', { class: 'tdv-list' }, L.slice(0, 14).map((x) => el('li', null, el('span', { class: 'g' }, x.t, el('span', { class: 's', text: x.s })), el('span', { class: 'tdv-pill' + (x.bad ? ' bad' : ''), text: x.p }))))
-            : el('p', { class: 'tdv-sub', text: 'Nothing is half done.' }),
-          L.length > 14 ? el('p', { class: 'tdv-sub', style: 'margin-top:8px', text: (L.length - 14) + ' more under Everything, by stage.' }) : null),
-        view !== 'Ragnar' ? el('div', { class: 'tdv-card' }, el('h3', { text: 'tomten v1.0 timeline' }), timeline(M, tom.filter((i) => i.open))) : null,
+            : el('p', { class: 'tdv-sub', text: 'Nothing.' }),
+          L.length > 14 ? el('p', { class: 'tdv-sub', style: 'margin-top:8px', text: '+' + (L.length - 14) + ' more' }) : null),
+        view !== 'Ragnar' ? el('div', { class: 'tdv-card' }, el('h3', { text: 'Timeline' }), timeline(M, tom.filter((i) => i.open))) : null,
         stages,
         health));
     };

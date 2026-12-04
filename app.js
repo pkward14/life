@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '47'; // bump with version.txt on every release
+  const BUILD = '48'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -64,6 +64,7 @@
   const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
   const safeUrl = (u) => /^https?:\/\//.test(u || '') ? u : null;
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).replace(/[\s,;:.]+\S*$/, '') + '…' : s; };
 
   // ---------- data ----------
   let data = null, last = 0, inflight = null;
@@ -81,7 +82,7 @@
         if (j.error === 'denied') {
           const n = +(store.get('life.denied') || 0) + 1; store.set('life.denied', String(n));
           if (n < 3) throw new Error('the backend refused this device’s key (try ' + n + ' of 3)');
-          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup(HOSTED ? 'This link’s key was switched off or replaced. Ask your Claude: “Make a new tomten link for this phone.”' : 'This device’s key was switched off or replaced. Paste your new setup link.'); return;
+          store.del('life.key'); store.del('life.cache'); store.del('life.denied'); data = null; showSetup(HOSTED ? 'This link was switched off. Ask Claude for a new one.' : 'This key was switched off. Paste a new link.'); return;
         }
         store.del('life.denied');
         if (j.error) throw new Error(j.error);
@@ -93,7 +94,7 @@
       })
       .catch((err) => {
         $('banner').hidden = false;
-        $('banner').textContent = data ? 'Offline or the sheets didn’t answer. Showing what loaded at ' + stamp(data.at) + '.' : 'Couldn’t reach your sheets: ' + err.message;
+        $('banner').textContent = data ? 'Offline. Showing ' + stamp(data.at) + '.' : 'Can’t reach your sheets: ' + err.message;
         if (data) render();
       })
       .finally(() => { inflight = null; freshLine(); });
@@ -157,7 +158,7 @@
     if (push) history.replaceState(null, '', '#' + name);
     window.scrollTo(0, 0);
   }
-  function showSetup(note) { if (note) $('setup-note').textContent = note; if (HOSTED) { $('setup-form').hidden = true; if (!note) $('setup-note').textContent = 'This link has no key. Ask your Claude: “Make a new tomten link for this phone.”'; } document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('sys-btn').hidden = true; $('fresh').textContent = 'not connected'; }
+  function showSetup(note) { if (note) $('setup-note').textContent = note; if (HOSTED) { $('setup-form').hidden = true; if (!note) $('setup-note').textContent = 'No key in this link. Ask Claude for a new one.'; } document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== 'setup'; }); $('tabs').hidden = true; $('sys-btn').hidden = true; $('fresh').textContent = 'not connected'; }
 
   const todayIso = () => (data && data.today) || iso(new Date());
   const isOpen = (r) => r.Status === 'Needs action' || r.Status === 'To do';
@@ -215,9 +216,8 @@
     const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this tomten to-do for me' : 'Start this tomten to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
     return el('li', { class: byClaude ? 'claude' : null }, tick,
       el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null,
-        byClaude ? el('span', { class: 'tag ai', text: who === 'claude' ? 'Claude can do this' : 'Claude can start this' }) : null,
-        r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null,
-        byClaude ? el('a', { class: 'btn small ai', href: ask, target: '_blank', rel: 'noopener', text: who === 'claude' ? 'Hand it to Claude' : 'Have Claude start it' }) : null),
+        r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null,
+        byClaude ? el('a', { class: 'btn small ai', href: ask, target: '_blank', rel: 'noopener', text: who === 'claude' ? 'Give to Claude' : 'Start with Claude' }) : null),
       due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
@@ -281,9 +281,9 @@
         .concat(dueOn.map((r) => el('li', null, el('span', { class: 't', text: 'Due' }), el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 140) }) : null))))
         .concat(meal['Cooking to-do today'] ? [el('li', null, el('span', { class: 't', text: 'Kitchen' }), el('span', { class: 'grow', text: meal['Cooking to-do today'] }))] : []);
       hero.replaceChildren(...[
-        el('p', { class: 'kick', text: 'Big things tomorrow · ' + nice(tm) }),
+        el('p', { class: 'kick', text: nice(tm) }),
         el('h2', { text: session ? (restDay ? 'Rest day' : session + ' day') : 'No workout planned' }),
-        items.length ? el('ul', { class: 'list plan' }, ...items) : el('p', { class: 'muted', text: sched.length ? 'Nothing big: a routine day.' : 'Tomorrow’s plan is drafted at 5:07 PM.' }),
+        items.length ? el('ul', { class: 'list plan' }, ...items) : el('p', { class: 'muted', text: sched.length ? 'A routine day.' : 'Plan lands at 5:07 PM.' }),
         meal.Breakfast ? el('p', { class: 'muted' }, 'Breakfast: ' + meal.Breakfast) : null].filter(Boolean));
     } else {
       // Your day: the block you're in (or the next one) is the headline; it rotates as blocks finish or get marked done
@@ -292,7 +292,7 @@
       const until = (m) => { const d = m - now; return d < 60 ? 'in ' + d + ' min' : 'in ' + Math.floor(d / 60) + ' h' + (d % 60 ? ' ' + (d % 60) + ' min' : ''); };
       const span = (r) => r.Start + (r.End ? '–' + r.End : '');
       const travel = (r) => /travel/i.test(r.Kind || '') || /^(drive|leave)/i.test(r.Block || '');
-      const leadKick = !lead ? 'Your day' : lead === cur ? 'Now' + (lead.End ? ' · until ' + lead.End : '') : (travel(lead) ? 'Up next · leave ' : 'Up next · ') + until(mins(lead.Start));
+      const leadKick = !lead ? 'Today' : lead === cur ? 'Now' + (lead.End ? ' · until ' + lead.End : '') : (travel(lead) ? 'Leave ' : 'Next · ') + until(mins(lead.Start));
       const how = lead && lead.How ? String(lead.How).split('\n').filter(Boolean) : [];
       const after = left.filter((r) => r !== lead).slice(0, 2);
       const pastN = sched.length - left.length;
@@ -302,34 +302,29 @@
       const bNote = (r) => { const m = String(r.Block || '').match(/\((instead of[^)]*)\)/i); return m ? m[1] : ''; };
       hero.replaceChildren(...[
         el('p', { class: 'kick', text: leadKick }),
-        lead ? el('p', { class: 'up' + (bName(lead).length > 24 ? ' long' : '') }, bName(lead)) : el('p', { class: 'up', text: sched.length ? 'That’s the plan done' : 'Nothing planned' }),
-        lead ? el('p', { class: 'when' }, [span(lead), lead['What to do'], bNote(lead)].filter(Boolean).join(' · ')) : null,
-        how.length ? el('ul', { class: 'how' }, ...how.slice(0, 5).map((s) => el('li', { text: s }))) : null,
+        lead ? el('p', { class: 'up' + (bName(lead).length > 24 ? ' long' : '') }, bName(lead)) : el('p', { class: 'up', text: sched.length ? 'Done for today' : 'Nothing planned' }),
+        lead ? el('p', { class: 'when' }, [span(lead), lead['What to do']].filter(Boolean).join(' · ')) : null,
+        how.length ? el('ul', { class: 'how' }, ...how.slice(0, 3).map((s) => el('li', { text: s }))) : null,
         lead && safeUrl(lead.Link) ? el('p', null, el('a', { class: 'btn small', href: safeUrl(lead.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null,
         after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), bName(r))))) : null,
-        el('p', { class: 'muted small' }, [
-          sched.length ? pastN + ' of ' + sched.length + ' blocks behind you' : '',
-          session ? (restDay ? 'Rest day' : session) + (done ? ' ✓' : '') : '',
-          goalD ? (cal ? Math.round(cal).toLocaleString() + ' of ' : 'about ') + goalD.toLocaleString() + ' kcal' : ''].filter(Boolean).join(' · '))].filter(Boolean));
+        sched.length ? el('div', { class: 'prog', role: 'img', 'aria-label': pastN + ' of ' + sched.length + ' blocks done' }, ...sched.map((r, i) => el('i', { class: i < pastN ? 'on' : null }))) : null].filter(Boolean));
     }
 
     // the Your day card above carries now and next
     $('nownext').replaceChildren();
 
-    $('needs-title').textContent = focus === 'tomorrow' ? 'Due by tomorrow' : 'Needs you';
-    fill('today-todos', needs.map(todoRow), focus === 'tomorrow' ? 'Nothing due tomorrow.' : 'Nothing due today or tomorrow. Everything else is on Home.');
+    $('needs-title').textContent = focus === 'tomorrow' ? 'Due tomorrow' : 'Needs you';
+    fill('today-todos', needs.map(todoRow), 'All clear.');
 
     // workout + food cards
-    $('workout-title').textContent = focus === 'tomorrow' ? 'Tomorrow’s workout' : 'Workout';
+    $('workout-title').textContent = 'Workout';
     put('today-workout', el('p', { class: 'big', text: session || 'No workout planned' }),
       el('p', { class: 'muted', text: [live ? field('Focus') : '', est ? est + ' min' : '', done ? 'done ✓' : (live && part === 'evening' && session && !restDay ? 'not done' : '')].filter(Boolean).join(' · ') }));
-    $('food-title').textContent = focus === 'tomorrow' ? 'Tomorrow’s food' : 'Food';
+    $('food-title').textContent = 'Food';
     put('today-food',
-      el('p', null, el('b', { text: 'Breakfast: ' }), meal.Breakfast || '—'),
-      el('p', null, el('b', { text: 'Lunch: ' }), meal.Lunch || '—'),
-      live && meal['Cooking to-do today'] ? el('p', { class: 'muted', text: 'To do: ' + meal['Cooking to-do today'] }) : null,
-      live ? el('p', { class: 'muted', text: cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalD ? ' of about ' + goalD.toLocaleString() : '') : 'Nothing logged yet. Tell Claude what you ate.' })
-        : goalD ? el('p', { class: 'muted', text: 'Target about ' + goalD.toLocaleString() + ' kcal' }) : null);
+      goalD ? el('p', { class: 'big', text: (live ? Math.round(cal || 0).toLocaleString() + ' / ' : '') + goalD.toLocaleString() + ' kcal' }) : null,
+      el('p', { class: 'muted', text: [meal.Breakfast, meal.Lunch].filter(Boolean).join(' · ') || '—' }),
+      live && meal['Cooking to-do today'] ? el('p', { class: 'muted', text: meal['Cooking to-do today'] }) : null);
 
     // evening: wrap up today
     const wrap = $('today-wrap');
@@ -347,28 +342,26 @@
       const status = (ok) => el('span', { class: 'state ' + (ok ? 'ok' : 'warn'), text: ok ? '✓' : '•', 'aria-label': ok ? 'done' : 'needs a look' });
       const rows = [];
       if (todaySession && !/rest/i.test(todaySession)) rows.push(el('li', null, status(todayDone),
-        el('span', { class: 'grow' }, todaySession + (todayDone ? ' done' : ' not logged yet'), todayDone ? null : el('span', { class: 'sub', text: 'Trained? Log it so it counts.' })),
+        el('span', { class: 'grow' }, todaySession + (todayDone ? ' done' : ' not logged')),
         todayDone ? null : act(ask('I did today’s ' + todaySession + ' workout. Log it.'), 'Log it')));
       const foodOk = cal && goalToday && cal >= goalToday * 0.75;
       const needDinner = dinner && !dinnerLogged && now >= mins(dinner.Start);
-      rows.push(el('li', null, status(foodOk && !needDinner),
-        el('span', { class: 'grow' }, cal ? Math.round(cal).toLocaleString() + ' kcal logged' + (goalToday ? ' of about ' + goalToday.toLocaleString() : '') : 'No food logged today', needDinner ? el('span', { class: 'sub', text: 'Dinner isn’t logged yet.' }) : null),
+      if (needDinner || !cal) rows.push(el('li', null, status(false),
+        el('span', { class: 'grow' }, needDinner ? 'Dinner not logged' : cal ? Math.round(cal).toLocaleString() + (goalToday ? ' / ' + goalToday.toLocaleString() : '') + ' kcal' : 'No food logged'),
         needDinner || !cal ? act(ask(needDinner ? 'Log my dinner: ' : 'Log what I ate today: '), needDinner ? 'Log dinner' : 'Log food') : null));
-      rows.push(el('li', null, status(!openNow.length), el('span', { class: 'grow' }, openNow.length ? plural(openNow.length, 'to-do', 'to-dos') + ' still open' : 'Today’s to-dos are clear',
-        openNow.length ? el('span', { class: 'sub', text: 'Tick one off below, or move it to another day.' }) : null),
-        openNow.length ? act(ask('Move my open to-dos from today to tomorrow.'), 'Move to tomorrow') : null));
-      openNow.forEach((r) => rows.push(todoRow(r)));
+      rows.push(el('li', null, status(!openNow.length), el('span', { class: 'grow' }, openNow.length ? plural(openNow.length, 'to-do', 'to-dos') + ' open' : 'To-dos clear'),
+        openNow.length ? act(ask('Move my open to-dos from today to tomorrow.'), 'Move all') : null));
       wrap.hidden = false;
       fill('today-wrap-list', rows);
     } else wrap.hidden = true;
 
     // hour by hour: open in the morning, for the chosen day
-    $('plan-title').textContent = focus === 'tomorrow' ? 'Tomorrow hour by hour' : 'Hour by hour';
+    $('plan-title').textContent = 'Hour by hour';
     const fold = $('plan-fold');
     if (fold.dataset.part !== part + focus) { fold.open = part === 'morning' && focus === 'today'; fold.dataset.part = part + focus; }
     fill('today-plan', sched.map((r) => el('li', { class: behind(r) ? 'past' : r === (cur || nxt) && live ? 'cur' : '' },
       el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, r.Block, r['What to do'] ? el('span', { class: 'sub', text: r['What to do'] }) : null))),
-      focus === 'tomorrow' ? 'Tomorrow’s plan arrives with the 4:51 PM check (calendar) and the 6:51 AM run.' : 'No plan for today yet. The 6:51 AM run builds it.');
+      'No plan yet.');
   }
 
   // Yeats on Home: what he's taking, what's coming up, what's being watched (Household Yeats tab)
@@ -383,12 +376,12 @@
       .sort((a, b) => a['Next date'].localeCompare(b['Next date'])).slice(0, 4);
     const issues = sec('issue').filter((r) => !/resolved/i.test(r.Status || ''));
     const short = (s) => String(s).replace(/\s*\(.*?\)/g, '').trim();
-    const line = (r, right, cls) => el('li', null, el('span', { class: 'grow' }, short(r.Item)), el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: right }));
+    const line = (r, right, cls) => el('li', null, el('span', { class: 'grow' }, short(r.Item)), right ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: right }) : null);
     const group = (label, items) => items.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...items)] : [];
     put('home-yeats', ...[].concat(
       group('Coming up', dated.map((r) => line(r, nice(r['Next date']), r['Next date'] <= addDays(t, 3) ? 'warn' : ''))),
-      group('Taking now', meds.map((r) => line(r, r.Status, /buy/i.test(r.Status) ? 'warn' : ''))),
-      group('Watching', issues.map((r) => line(r, r.Status, /surgery|active/i.test(r.Status || '') ? 'warn' : '')))));
+      group('Taking', meds.map((r) => line(r, /buy/i.test(r.Status) ? r.Status : '', 'warn'))),
+      group('Watching', issues.map((r) => line(r, /surgery|active/i.test(r.Status || '') ? r.Status : '', 'warn')))));
   }
 
   // Pantry on Home: what's running low first, then what's coming, then what's in stock
@@ -403,14 +396,14 @@
     const t = todayIso();
     const reorder = (data.meals || []).find((m) => m.Date >= t && /reorder/i.test(m['Cooking to-do today'] || ''));
     const bought = pan.map((r) => r.Bought).filter(Boolean).sort().pop();
-    $('home-pantry-note').textContent = [pan.length ? plural(have.length, 'thing', 'things') + ' in stock' : '', bought ? 'last delivery ' + nice(bought) : '', reorder ? 'next reorder ' + nice(reorder.Date) : ''].filter(Boolean).join(' · ');
+    $('home-pantry-note').textContent = reorder ? 'Next order ' + nice(reorder.Date) : '';
     const group = (label, rows, cls) => rows.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...rows.map((r) =>
-      el('li', null, el('span', { class: 'grow' }, short(r.Item), qty(r) ? el('span', { class: 'sub', text: qty(r) }) : null), el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: r.Status }))))] : [];
+      el('li', null, el('span', { class: 'grow' }, short(r.Item)), qty(r) ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: qty(r) }) : null)))] : [];
     const nodes = [].concat(
-      group('Running low', low, 'warn'),
-      group('On the way', coming, ''),
+      group('Low', low, 'warn'),
+      group('Coming', coming, ''),
       have.length ? [el('p', { class: 'kick pantry-k', text: 'In stock' }), el('div', { class: 'chips' }, ...have.map((r) => el('span', { class: 'chip ok', title: r.Item + (qty(r) ? ' · ' + qty(r) : '') }, el('i'), short(r.Item))))] : []);
-    $('home-pantry').replaceChildren(...(nodes.length ? nodes : [el('p', { class: 'muted', text: 'Pantry is empty. Tell Claude what you bought, or it fills in from the next grocery order.' })]));
+    $('home-pantry').replaceChildren(...(nodes.length ? nodes : [el('p', { class: 'muted', text: 'Empty.' })]));
   }
 
   function renderHome() {
@@ -420,16 +413,16 @@
     const waiting = admin.filter((r) => (r.Status === 'Waiting' || r.Status === 'Booked') && yours(r));
     const live = projects.filter((p) => p.Status !== 'Done');
     const stuck = live.filter((p) => p['Stuck on'] && p.Status !== 'Parked');
-    $('home-status').textContent = plural(open.length, 'to-do', 'to-dos') + ' open, ' + waiting.length + ' waiting on others, ' + plural(stuck.length, 'project', 'projects') + ' stuck.';
+    $('home-status').textContent = [open.length + ' open', waiting.length ? waiting.length + ' waiting' : '', stuck.length ? stuck.length + ' stuck' : ''].filter(Boolean).join(' · ');
     const mv = stuck.find((p) => p['Unblock it']);
-    $('home-next').replaceChildren(...(mv ? [document.createTextNode('Next move: '), el('b', { text: mv['Unblock it'] }), document.createTextNode(' (' + mv.Project + ')')] : [document.createTextNode('No project is waiting on you.')]));
-    fill('home-todos', open.map(todoRow), 'No open to-dos.');
+    $('home-next').hidden = !mv; $('home-next').replaceChildren(...(mv ? [el('b', { text: mv['Unblock it'] }), document.createTextNode(' · ' + mv.Project)] : []));
+    fill('home-todos', open.map(todoRow), 'All clear.');
     const mineC = admin.filter((r) => claudes(r) && !/^(done|skipped|handled)$/i.test(r.Status || ''));
     $('claude-fold').hidden = !mineC.length;
-    $('claude-title').textContent = 'Claude is on ' + plural(mineC.length, 'thing', 'things');
-    fill('claude-todos', mineC.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].length > 160 ? r['Next step'].slice(0, 157) + '…' : r['Next step'] }) : null), el('span', { class: 'pill', text: r.Status }))));
-    fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: r['Next step'].slice(0, 160) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing waiting.');
-    fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: p['Stuck on'] ? 'Stuck on: ' + p['Stuck on'] : (p['Next step'] || '') })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p.Status }))), 'No projects.');
+    $('claude-title').textContent = 'Claude · ' + mineC.length;
+    fill('claude-todos', mineC.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null), el('span', { class: 'pill', text: r.Status }))));
+    fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing.');
+    fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: clip(p['Stuck on'] || p['Next step'] || '', 90) })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p['Stuck on'] && p.Status !== 'Parked' ? 'Stuck' : p.Status }))), 'None.');
     renderPantry(); renderYeats();
   }
 
@@ -458,35 +451,35 @@
     const asOf = bal.map((x) => x.r['As of']).filter(Boolean).sort().pop();
     const sum = (f) => bal.filter(f).reduce((s, x) => s + x.v, 0);
     const cash = sum((x) => /cash|savings/i.test(x.r.Kind || '')), invested = sum((x) => /investment|retirement/i.test(x.r.Kind || '')), cards = sum((x) => /credit/i.test(x.r.Kind || ''));
-    const netLine = bal.length ? 'Net worth ' + money(total) + (asOf ? ' as of ' + nice(asOf) : '') + '.' : '';
+    const netLine = bal.length ? money(total) + ' net worth' : '';
     const t = todayIso(), end = addDays(t, 14);
     const subs = (data.subscriptions || []).filter((s) => s['Next charge'] && s['Next charge'] >= t && s['Next charge'] <= end && s.Status !== 'Cancelled').sort((a, b) => a['Next charge'].localeCompare(b['Next charge']));
     const flagged = (data.subscriptions || []).filter((s) => s.Flag || s.Status === 'Check');
-    $('money-next').replaceChildren(document.createTextNode(netLine + ' '), ...(flagged.length ? [document.createTextNode('Check: '), el('b', { text: flagged[0].Service }), document.createTextNode(' — ' + (flagged[0].Flag || 'marked Check') + '.')] : []));
+    $('money-next').hidden = !flagged.length; $('money-next').replaceChildren(...(flagged.length ? [el('b', { text: flagged[0].Service }), document.createTextNode(' · ' + (flagged[0].Flag || 'check'))] : []));
     // trend
     const mh = (data.monthly || []).map((r) => ({ x: r['Month end'], v: num(r['Total value']), v2: num(r['Net invested']) })).filter((p) => /^\d{4}-\d{2}/.test(p.x || '') && p.v != null);
     const yearAgo = mh.length > 12 ? mh[mh.length - 13] : null, lastM = mh[mh.length - 1];
     const perMonth = (data.subscriptions || []).filter((s) => s.Status !== 'Cancelled').reduce((a, s) => a + (num(s['Per month']) || 0), 0);
     put('money-kpis',
       kpi('Cash and savings', short(cash)), kpi('Invested', short(invested)),
-      kpi('Card balances', short(cards), 'pay in full', cards < -15000 ? 'warn' : ''),
-      kpi('Subscriptions', short(perMonth) + '/mo', plural((data.subscriptions || []).filter((s) => s.Status !== 'Cancelled').length, 'service', 'services')));
+      kpi('Cards', short(cards), null, cards < -15000 ? 'warn' : ''),
+      kpi('Subscriptions', short(perMonth) + '/mo'));
     if (mh.length > 2) {
       put('money-trend', lineChart(mh, { label: 'Total value by month' }));
-      $('money-trend-note').textContent = 'Solid: total value. Faint: money put in. The gap between them is market gains' + (lastM ? ' (' + short(lastM.v - (lastM.v2 || 0)) + ' at ' + nice(lastM.x) + ')' : '') + '.' + (yearAgo ? ' Up ' + short(lastM.v - yearAgo.v) + ' on a year ago.' : '');
-    } else { put('money-trend', el('p', { class: 'muted', text: 'No monthly history yet.' })); $('money-trend-note').textContent = ''; }
-    $('money-trend-card').hidden = mh.length <= 2 && !bal.length;
+      $('money-trend-note').replaceChildren(el('span', { class: 'key' }, el('b', { class: 'k1' }), 'Value'), el('span', { class: 'key' }, el('b', { class: 'k2' }), 'Put in'), yearAgo ? el('span', { class: 'key' }, (lastM.v >= yearAgo.v ? '+' : '') + short(lastM.v - yearAgo.v) + ' on the year') : null);
+    } else { put('money-trend'); $('money-trend-note').textContent = ''; }
+    $('money-trend-card').hidden = mh.length <= 2;
     // spending (lights up once card transactions arrive)
     const tx = (data.transactions || []).map((r) => ({ r, v: num(r.Amount) })).filter((x) => x.v != null && x.v < 0 && /^\d{4}-\d{2}/.test(x.r.Date || ''));
     const ym = t.slice(0, 7), prevYm = addDays(ym + '-01', -1).slice(0, 7);
     const thisM = tx.filter((x) => x.r.Date.slice(0, 7) === ym), prevM = tx.filter((x) => x.r.Date.slice(0, 7) === prevYm);
-    if (!tx.length) put('money-spend', el('p', { class: 'muted', text: 'Waiting for your cards. Once they’re connected through Plaid, spending by category shows here, compared with last month.' }));
-    else {
+    $('money-spend-card').hidden = !tx.length;
+    if (tx.length) {
       const byCat = {}; thisM.forEach((x) => { const c = x.r.Category || 'Other'; byCat[c] = (byCat[c] || 0) - x.v; });
       const prevCat = {}; prevM.forEach((x) => { const c = x.r.Category || 'Other'; prevCat[c] = (prevCat[c] || 0) - x.v; });
       const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 8), top = rows.length ? rows[0][1] : 1;
       const spent = rows.reduce((a, r) => a + r[1], 0), before = Object.values(prevCat).reduce((a, v) => a + v, 0);
-      put('money-spend', el('p', { class: 'big', text: money(spent) + ' so far' + (before ? ' · last month ' + money(before) : '') }),
+      put('money-spend', el('p', { class: 'big', text: money(spent) + (before ? ' · ' + money(before) + ' last month' : '') }),
         el('div', { class: 'bars' }, ...rows.map(([c, v]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: c }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(2, v / top * 100) + '%' })), el('span', { class: 'bv', text: money(v) + (prevCat[c] ? ' (' + money(prevCat[c]) + ')' : '') })))));
     }
     // ---- the joint Finances sheet ----
@@ -497,36 +490,35 @@
     const totalOf = (g) => (g || []).find((r) => /^total$/i.test(String(r[0]).trim()));
     const spend = rowsOf(fin.spend, 1).map((r) => ({ c: r[0], todate: num(r[4]), should: num(r[5]), over: num(r[6]) })).filter((x) => x.todate != null && x.should != null);
     const spendT = totalOf(fin.spend);
-    $('fin-title').textContent = 'Budget pace, ' + (fin.year || '');
-    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Couldn’t read the Finances sheet’s budgeting tab.' })); $('money-status').textContent = netLine || (hasFin ? 'No money data yet.' : 'Connect your bank in Claude (say “connect my bank to tomten”) and balances show here.'); }
+    $('fin-title').textContent = 'Budget pace';
+    if (!spend.length) { put('fin-spend', el('p', { class: 'muted', text: 'Can’t read the budget tab.' })); $('money-status').textContent = netLine || (hasFin ? 'No money data yet.' : 'Say “connect my bank to tomten” in Claude.'); }
     else {
       const top = Math.max(...spend.map((x) => Math.max(x.todate, x.should))) || 1;
       const tOver = spendT ? num(spendT[6]) : null;
       const fixT = totalOf(fin.fixed), fOver = fixT ? num(fixT[6]) : null;
       const over = spend.filter((x) => x.over < 0).sort((a, b) => a.over - b.over);
-      $('money-status').textContent = tOver == null ? 'Budget not readable yet.' : tOver < 0
-        ? 'Spending is ' + money(-tOver) + ' over budget pace' + (over.length ? ', mostly ' + over.slice(0, 2).map((x) => x.c.replace(/\s*\(.*\)/, '')).join(' and ') : '') + '.'
-        : 'Spending is ' + money(tOver) + ' under budget pace.';
-      put('fin-spend', tOver != null ? el('p', { class: 'big', text: 'Card spending ' + money(num(spendT[4])) + ' so far, ' + (tOver < 0 ? money(-tOver) + ' over pace' : money(tOver) + ' under pace') + '.' }) : null,
+      $('money-status').textContent = tOver == null ? 'Budget not readable yet.' : tOver < 0 ? money(-tOver) + ' over pace' : money(tOver) + ' under pace';
+      put('fin-spend',
         el('div', { class: 'bars' }, ...spend.sort((a, b) => (a.over || 0) - (b.over || 0)).map((x) => el('div', { class: 'bar' + (x.over < 0 ? ' over' : '') },
           el('span', { class: 'bl', text: x.c }),
           el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(2, x.todate / top * 100) + '%' }), el('b', { class: 'mark', style: 'left:' + (x.should / top * 100) + '%' })),
           el('span', { class: 'bv', text: x.over < 0 ? money(-x.over) + ' over' : money(x.over) + ' left' })))),
-        el('p', { class: 'muted small', text: 'The tick on each bar is where you should be by now.' }));
+        el('p', { class: 'note' }, el('span', { class: 'key' }, el('b', { class: 'tk' }), 'Pace')));
     }
-    fill('fin-fixed', rowsOf(fin.fixed, 1).map((r) => { const over = num(r[6]); return el('li', null, el('span', { class: 'grow' }, r[0], el('span', { class: 'sub', text: money(num(r[4]) || 0) + ' so far of ' + money(num(r[3]) || 0) + ' a year' })), el('span', { class: 'pill ' + (over < 0 ? 'warn' : 'ok'), text: over == null ? '' : over < 0 ? money(-over) + ' over pace' : money(over) + ' under' })); }), 'No fixed-cost budget found.');
+    fill('fin-fixed', rowsOf(fin.fixed, 1).map((r) => { const over = num(r[6]); return el('li', null, el('span', { class: 'grow' }, r[0], el('span', { class: 'sub', text: money(num(r[4]) || 0) + ' of ' + money(num(r[3]) || 0) })), el('span', { class: 'pill ' + (over < 0 ? 'warn' : 'ok'), text: over == null ? '' : over < 0 ? money(-over) + ' over' : money(over) + ' under' })); }), 'None.');
     const bh = (fin.bills || [])[0] || [], tcol = bh.length - 2, budgetRow = (fin.bills || []).find((r) => /monthly budget/i.test(r[0] || ''));
     const budget = budgetRow ? num(budgetRow[tcol]) : null;
     const months = (fin.bills || []).slice(1, 13).map((r) => ({ m: r[0], t: num(r[tcol]), why: r[9] })).filter((x) => x.t);
-    if (!months.length) put('fin-bills', el('p', { class: 'muted', text: 'No months filled in yet.' }));
+    if (!months.length) put('fin-bills', el('p', { class: 'muted', text: 'No months yet.' }));
     else { const top = Math.max(budget || 0, ...months.map((x) => x.t));
       put('fin-bills', el('div', { class: 'bars' }, ...months.map((x) => el('div', { class: 'bar' + (budget && x.t > budget ? ' over' : '') }, el('span', { class: 'bl', text: x.m }),
         el('span', { class: 'bt', title: x.why || '' }, el('i', { style: 'width:' + Math.max(2, x.t / top * 100) + '%' }), budget ? el('b', { class: 'mark', style: 'left:' + (budget / top * 100) + '%' }) : null),
         el('span', { class: 'bv', text: money(x.t) })))),
-        el('p', { class: 'muted small', text: (budget ? 'Tick: the ' + money(budget) + ' monthly budget. ' : '') + 'Last month filled in: ' + months[months.length - 1].m + '.' + (months.filter((x) => x.why).length ? ' Over-budget notes: ' + months.filter((x) => x.why).slice(-2).map((x) => x.m + ', ' + x.why).join(' · ') : '') })); }
-    fill('money-charges', subs.map((s) => el('li', null, el('span', { class: 'grow' }, s.Service, el('span', { class: 'sub', text: (s.Cadence || '') + (s['Billed through'] ? ' · ' + s['Billed through'] : '') })), el('span', { class: 'pill', text: nice(s['Next charge']) + (num(s.Amount) != null ? ' · ' + money(num(s.Amount)) : '') }))), 'Nothing charges in the next two weeks.');
-    fill('money-cards', bal.filter((x) => /credit/i.test(x.r.Kind || '')).sort((a, b) => a.v - b.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: x.r['As of'] ? 'as of ' + nice(x.r['As of']) : '' })), el('span', { class: 'pill warn', text: money(x.v) }))), 'No cards yet.');
-    fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'No accounts yet.');
+        budget ? el('p', { class: 'note' }, el('span', { class: 'key' }, el('b', { class: 'tk' }), money(budget) + ' budget')) : null); }
+    fill('money-charges', subs.map((s) => el('li', null, el('span', { class: 'grow' }, s.Service, el('span', { class: 'sub', text: nice(s['Next charge']) })), el('span', { class: 'pill', text: num(s.Amount) != null ? money(num(s.Amount)) : '' }))), 'Nothing in 14 days.');
+    $('money-cards').closest('.card').hidden = !bal.some((x) => /credit/i.test(x.r.Kind || ''));
+    fill('money-cards', bal.filter((x) => /credit/i.test(x.r.Kind || '')).sort((a, b) => a.v - b.v).map((x) => el('li', null, el('span', { class: 'grow', text: x.r.Account }), el('span', { class: 'pill warn', text: money(x.v) }))), 'None.');
+    fill('money-accounts', bal.sort((a, b) => b.v - a.v).map((x) => el('li', null, el('span', { class: 'grow' }, x.r.Account, el('span', { class: 'sub', text: [x.r.Kind, x.r.Owner].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (x.v < 0 ? ' warn' : ''), text: money(x.v) }))), 'None.');
   }
 
 
@@ -539,20 +531,20 @@
     const week = data.week || [];
     const done = week.filter((w) => /done/i.test(w.Status || '')).length;
     const planned = week.filter((w) => !/rest/i.test(w['Plan day'] || '') && w['Plan day']).length;
-    $('body-status').textContent = done + ' of ' + (planned || 4) + ' workouts done this week.';
+    $('body-status').textContent = done + ' of ' + (planned || 4) + ' this week';
     $('body-session').textContent = field('Session') || 'Rest day';
     $('body-focus').textContent = [field('Focus'), field('Est. minutes') ? field('Est. minutes') + ' min' : '', field('Done today') === 'Yes' ? 'done ✓' : ''].filter(Boolean).join(' · ');
     const hi = grid.findIndex((r) => r[0] === 'Order');
     const ex = hi >= 0 ? grid.slice(hi + 1).filter((r) => r[1]) : [];
     $('body-ex').replaceChildren(...ex.slice(0, 12).map((r) => el('li', null, el('b', { text: r[1] }), ' ' + [r[2] && r[3] ? r[2] + ' × ' + r[3] : '', num(r[4]) ? r[4] + ' lb' : ''].filter(Boolean).join(' · '))));
     const t = todayIso();
-    fill('body-week', week.map((w) => el('li', null, el('span', { class: 'grow' }, nice(w.Date) + ' — ' + (w.Session || ''), w['Est. minutes'] ? el('span', { class: 'sub', text: w['Est. minutes'] + ' min' }) : null), el('span', { class: 'pill' + (/done/i.test(w.Status || '') ? ' ok' : w.Date === t ? ' warn' : ''), text: w.Status || (w.Date === t ? 'Today' : /rest/i.test(w['Plan day'] || '') ? 'Rest' : w.Date < t ? 'Missed' : 'Planned') }))));
+    fill('body-week', week.map((w) => el('li', null, el('span', { class: 'grow' }, w.Session || (/rest/i.test(w['Plan day'] || '') ? 'Rest' : ''), el('span', { class: 'sub', text: nice(w.Date) })), el('span', { class: 'pill' + (/done/i.test(w.Status || '') ? ' ok' : w.Date === t ? ' warn' : ''), text: w.Status || (w.Date === t ? 'Today' : /rest/i.test(w['Plan day'] || '') ? 'Rest' : w.Date < t ? 'Missed' : 'Planned') }))));
     const rank = { Out: 0, Low: 1, 'On order': 2, 'In stock': 3 };
     const pan = (data.pantry || []).filter((r) => r.Item).sort((a, b) => (rank[a.Status] ?? 4) - (rank[b.Status] ?? 4));
     const shown = pan.filter((r) => r.Status !== 'In stock'), rest = pan.filter((r) => r.Status === 'In stock');
     fill('body-pantry', shown.map((r) => el('li', null, el('span', { class: 'grow', text: r.Item }), el('span', { class: 'pill' + (r.Status === 'Low' || r.Status === 'Out' ? ' warn' : ''), text: r.Status }))).concat(rest.length ? [el('li', { class: 'empty', text: rest.length + ' more in stock: ' + rest.slice(0, 5).map((r) => r.Item.split(',')[0]).join(', ') + (rest.length > 5 ? '…' : '') })] : []), 'Pantry is empty.');
     const ses = (data.sessions || []).slice(-8).reverse();
-    fill('body-history', ses.map((s) => el('li', null, el('span', { class: 'grow' }, s.Workout, el('span', { class: 'sub', text: [nice(s.Date), s['Duration (min)'] ? s['Duration (min)'] + ' min' : '', s.Sets ? s.Sets + ' sets' : '', s.Source].filter(Boolean).join(' · ') })))), 'No sessions yet.');
+    fill('body-history', ses.map((s) => el('li', null, el('span', { class: 'grow' }, s.Workout, el('span', { class: 'sub', text: [nice(s.Date), s['Duration (min)'] ? s['Duration (min)'] + ' min' : '', s.Sets ? s.Sets + ' sets' : '', s.Source].filter(Boolean).join(' · ') })))), 'None yet.');
   }
 
   const ORDER = ['Facts to check', 'Author decisions', 'Continuity', 'Typos and slips', 'Bigger writing issues', 'Gut imagery'];
@@ -565,9 +557,9 @@
     const rows = (data.book || []).filter((r) => r['#'] || r['As written'] || r.Item);
     const open = rows.filter((r) => bookState(r) === 'Open').sort((a, b) => ORDER.indexOf(a.list) - ORDER.indexOf(b.list) || (num(a['#']) || 0) - (num(b['#']) || 0));
     const parked = rows.filter((r) => bookState(r) === 'Parked').length;
-    $('book-status').textContent = rows.length ? (rows.length - open.length - parked) + ' of ' + rows.length + ' checklist items settled; ' + open.length + ' open, ' + parked + ' parked.' : 'Checklist not loaded.';
+    $('book-status').textContent = rows.length ? (rows.length - open.length - parked) + ' of ' + rows.length + ' settled' : 'Checklist not loaded.';
     const n = open[0];
-    $('book-next').textContent = n ? (n['As written'] || n.Item || n.Issue || Object.values(n).find((v) => typeof v === 'string' && v.length > 20) || '') : 'Nothing open. Only parked items remain.';
+    $('book-next').textContent = n ? (n['As written'] || n.Item || n.Issue || Object.values(n).find((v) => typeof v === 'string' && v.length > 20) || '') : 'All settled.';
     $('book-where').textContent = n ? n.list + ' ' + (n['#'] || '') + (n.Page ? ' · page ' + n.Page : '') : '';
     fill('book-lists', ORDER.map((l) => { const c = open.filter((r) => r.list === l).length; return el('li', null, el('span', { class: 'grow', text: l }), el('span', { class: 'pill' + (c ? ' warn' : ' ok'), text: c ? c + ' open' : 'clear' })); }));
   }
@@ -577,6 +569,7 @@
   function renderBusiness() {
     const pk = 'bizOwners' in data;
     ['biz-testers-card', 'biz-pk-grid'].forEach((id) => { $(id).hidden = !pk; });
+    if (pk) $('biz-pk-grid').hidden = !(data.bizOwners || []).length && !(data.bizAds || []).length;
     ['biz-g-invoices-card', 'biz-g-grid'].forEach((id) => { $(id).hidden = pk; });
     if (!pk) return renderOwnerBusiness();
     const owners = (data.bizOwners || []).filter((r) => r.Order);
@@ -592,24 +585,24 @@
     const lastWk = weekly[weekly.length - 1];
     const cps = lastWk ? num(lastWk['Cost per sale ($)']) : null;
     $('biz-status').textContent = owners.length
-      ? plural(live.length, 'owner', 'owners') + ', ' + short(revenue) + ' in sales; ' + plural(thisWeek.length, 'sale', 'sales') + ' in the last 7 days.'
-      : 'Pre-launch: ' + passed.length + ' of 5 testers through setup alone, ' + plural(wait.length, 'person', 'people') + ' on the waitlist.';
+      ? short(revenue) + ' from ' + plural(live.length, 'owner', 'owners')
+      : 'Pre-launch';
     const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r) && yours(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
-    $('biz-next').textContent = todos[0] ? 'Next: ' + todos[0].Item + (todos[0].Due ? ' (' + nice(todos[0].Due) + ')' : '') : '';
+    $('biz-next').textContent = '';
     put('biz-kpis',
       kpi('Owners', String(live.length), owners.length - live.length ? (owners.length - live.length) + ' refunded' : null),
       kpi('Sales', short(revenue), thisWeek.length ? '+' + thisWeek.length + ' this week' : null),
-      kpi('Cost per sale', cps != null ? '$' + Math.round(cps) : '—', 'target $45', cps != null && cps > 45 ? 'warn' : ''),
+      kpi('Cost per sale', cps != null ? '$' + Math.round(cps) : '—', '$45 goal', cps != null && cps > 45 ? 'warn' : ''),
       kpi('Waitlist', String(wait.length)),
-      kpi('Testers passed', passed.length + ' of 5', 'launch needs 4', passed.length >= 4 ? '' : 'warn'));
-    fill('biz-testers', testers.map((r) => { const ok = passed.includes(r); return el('li', null, el('span', { class: 'grow' }, r.Tester, el('span', { class: 'sub', text: r['Where they stalled'] ? 'Stalled: ' + r['Where they stalled'] : (r['Install date'] ? 'Installed ' + nice(r['Install date']) : 'Not installed yet') })), el('span', { class: 'pill' + (ok ? ' ok' : r['Install date'] ? ' warn' : ''), text: ok ? 'passed' : r['Install date'] ? (r['Minutes to Today screen'] ? r['Minutes to Today screen'] + ' min' : 'tried') : 'to do' })); }), 'No testers yet. Add them on the Testers tab.');
-    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'No open business to-dos.');
+      kpi('Testers', passed.length + ' of 5', '4 to launch', passed.length >= 4 ? '' : 'warn'));
+    fill('biz-testers', testers.map((r) => { const ok = passed.includes(r); return el('li', null, el('span', { class: 'grow' }, r.Tester, r['Where they stalled'] ? el('span', { class: 'sub', text: r['Where they stalled'] }) : null), el('span', { class: 'pill' + (ok ? ' ok' : r['Install date'] ? ' warn' : ''), text: ok ? 'passed' : r['Install date'] ? (r['Where they stalled'] ? 'stalled' : r['Minutes to Today screen'] ? r['Minutes to Today screen'] + ' min' : 'tried') : 'to do' })); }), 'None yet.');
+    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'All clear.');
     const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Licenses sold']) || 0 }));
-    if (pts.length >= 2) { put('biz-trend', lineChart(pts, { label: 'Licenses sold per week' })); $('biz-trend-note').textContent = 'Licenses sold per week, last ' + pts.length + ' weeks.'; }
-    else { put('biz-trend'); $('biz-trend-note').textContent = 'The weekly chart starts after launch.'; }
+    $('biz-trend-card').hidden = pts.length < 2; $('biz-trend-title').textContent = 'Sales, weekly';
+    put('biz-trend', pts.length >= 2 ? lineChart(pts, { label: 'Licenses sold per week' }) : null);
     const ranked = ads.filter((r) => r.Status !== 'Paused').sort((a, b) => (num(a['Cost per sale ($)']) || 1e9) - (num(b['Cost per sale ($)']) || 1e9));
-    fill('biz-ads', ranked.slice(0, 6).map((r) => { const c = num(r['Cost per sale ($)']); return el('li', null, el('span', { class: 'grow' }, r['Ad ID'] + ' · ' + (r.Persona || ''), el('span', { class: 'sub', text: (r.Hook || '').slice(0, 90) })), el('span', { class: 'pill' + (c == null ? '' : c <= 45 ? ' ok' : ' warn'), text: c == null ? (r.Status || 'new') : '$' + Math.round(c) + '/sale' })); }), 'Ads start at launch.');
-    fill('biz-owners', owners.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, r.Name || r['Receipt email'], el('span', { class: 'sub', text: (r.Product || '') + (r.Source ? ' · ' + r.Source : '') })), el('span', { class: 'pill' + (String(r.Refund || '').trim() ? ' bad' : ''), text: String(r.Refund || '').trim() ? 'refunded' : nice(String(r.Issued || '').slice(0, 10)) }))), 'No owners yet.');
+    fill('biz-ads', ranked.slice(0, 6).map((r) => { const c = num(r['Cost per sale ($)']); return el('li', null, el('span', { class: 'grow' }, r['Ad ID'] + ' · ' + (r.Persona || ''), el('span', { class: 'sub', text: clip(r.Hook, 60) })), el('span', { class: 'pill' + (c == null ? '' : c <= 45 ? ' ok' : ' warn'), text: c == null ? (r.Status || 'new') : '$' + Math.round(c) + '/sale' })); }), 'From launch.');
+    fill('biz-owners', owners.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, r.Name || r['Receipt email'], el('span', { class: 'sub', text: (r.Product || '') + (r.Source ? ' · ' + r.Source : '') })), el('span', { class: 'pill' + (String(r.Refund || '').trim() ? ' bad' : ''), text: String(r.Refund || '').trim() ? 'refunded' : nice(String(r.Issued || '').slice(0, 10)) }))), 'None yet.');
   }
 
   // ---------- Business for tomten kit owners (their own small business, from the Business starter sheet) ----------
@@ -626,18 +619,17 @@
     const bookings = (data.bizBookings || []).filter((r) => r.Date && r.Date >= t && r.Date <= addDays(t, 7) && !/cancel/i.test(r.Status || '')).sort((a, b) => (a.Date + (a.Time || '')).localeCompare(b.Date + (b.Time || '')));
     const reviews = (data.bizReviews || []).filter((r) => r.Date && !/^y/i.test(r['Replied?'] || ''));
     $('biz-status').textContent = last
-      ? 'Week of ' + nice(last['Week of']) + ': ' + money(sales || 0) + ' from ' + plural(v(last, 'Orders') || 0, 'order', 'orders') + (prevSales != null ? (sales >= prevSales ? ', up ' : ', down ') + money(Math.abs((sales || 0) - prevSales)) + ' on the week before.' : '.')
-      : 'Nothing yet. Say “connect my business to tomten” in Claude and this fills in.';
+      ? money(sales || 0) + ' this week' + (prevSales != null ? (sales >= prevSales ? ' · up ' : ' · down ') + money(Math.abs((sales || 0) - prevSales)) : '')
+      : 'Say “connect my business to tomten” in Claude.';
     const todos = (data.admin || []).filter((r) => r.Category === 'Business' && isOpen(r)).sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9')));
-    $('biz-next').textContent = overdue[0] ? 'Chase: ' + (overdue[0].Customer || overdue[0].Invoice) + ', ' + money(num(overdue[0]['Amount ($)']) || 0) + ' due ' + nice(overdue[0].Due) + '.' : todos[0] ? 'Next: ' + todos[0].Item : '';
+    $('biz-next').textContent = overdue[0] ? 'Chase ' + (overdue[0].Customer || overdue[0].Invoice) + ' · ' + money(num(overdue[0]['Amount ($)']) || 0) : '';
     put('biz-kpis',
-      kpi('Sales this week', sales != null ? short(sales) : '—'),
-      kpi('Orders', last && v(last, 'Orders') != null ? String(v(last, 'Orders')) : '—'),
+            kpi('Orders', last && v(last, 'Orders') != null ? String(v(last, 'Orders')) : '—'),
       kpi('New customers', last && v(last, 'New customers') != null ? String(v(last, 'New customers')) : '—'),
-      kpi('Owed to you', short(owed), overdue.length ? overdue.length + ' overdue' : null, overdue.length ? 'warn' : ''),
-      kpi('Bookings, next 7 days', String(bookings.length)),
-      costs != null ? kpi('Costs this week', short(costs)) : null,
-      costs != null && sales != null ? kpi('Profit this week', short(sales - costs), null, sales - costs < 0 ? 'warn' : '') : null);
+      kpi('Owed', short(owed), overdue.length ? overdue.length + ' overdue' : null, overdue.length ? 'warn' : ''),
+      kpi('Bookings', String(bookings.length), '7 days'),
+      costs != null ? kpi('Costs', short(costs)) : null,
+      costs != null && sales != null ? kpi('Profit', short(sales - costs), null, sales - costs < 0 ? 'warn' : '') : null);
     // Costs and what may be deductible this year (K-067). Record-keeping only: not tax advice, files nothing.
     const yr = t.slice(0, 4);
     const exp = (data.bizExpenses || []).filter((r) => String(r.Date || '').slice(0, 4) === yr && num(r['Amount ($)']) != null);
@@ -646,16 +638,16 @@
     const byCat = {}; exp.forEach((r) => { const c = r.Category || 'Other'; byCat[c] = (byCat[c] || 0) + num(r['Amount ($)']); });
     if ($('biz-g-costs-card')) {
       $('biz-g-costs-card').hidden = !exp.length;
-      $('biz-g-costs-sum').textContent = exp.length ? money(spent) + ' spent in ' + yr + (ded ? ', ' + money(ded) + ' marked as business use' : '') + '. For your records and your accountant; tomten doesn\u2019t give tax advice or file anything.' : '';
-      fill('biz-g-costs', Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([c, n]) => el('li', null, el('span', { class: 'grow', text: c }), el('span', { class: 'pill', text: money(n) }))), 'No costs yet this year.');
+      $('biz-g-costs-sum').textContent = exp.length ? money(spent) + (ded ? ' · ' + money(ded) + ' business use' : '') : '';
+      fill('biz-g-costs', Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([c, n]) => el('li', null, el('span', { class: 'grow', text: c }), el('span', { class: 'pill', text: money(n) }))), 'None yet.');
     }
-    fill('biz-g-invoices', invoices.sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9'))).slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Invoice, el('span', { class: 'sub', text: r.Invoice + (r.Sent ? ' · sent ' + nice(r.Sent) : '') })), el('span', { class: 'pill' + (r.Due && r.Due < t ? ' bad' : ''), text: money(num(r['Amount ($)']) || 0) + (r.Due ? ' · ' + (r.Due < t ? 'was due ' : 'due ') + nice(r.Due) : '') }))), 'Nothing owed.');
-    fill('biz-g-bookings', bookings.slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Service || 'Booking', el('span', { class: 'sub', text: [r.Service, r.Status].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (r.Date === t ? ' warn' : ''), text: (r.Date === t ? 'Today' : nice(r.Date)) + (r.Time ? ' ' + r.Time : '') }))), 'No bookings in the next week.');
+    fill('biz-g-invoices', invoices.sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9'))).slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Invoice, el('span', { class: 'sub', text: r.Invoice + (r.Sent ? ' · sent ' + nice(r.Sent) : '') })), el('span', { class: 'pill' + (r.Due && r.Due < t ? ' bad' : ''), text: money(num(r['Amount ($)']) || 0) + (r.Due ? ' · ' + (r.Due < t ? 'was due ' : 'due ') + nice(r.Due) : '') }))), 'Nothing.');
+    fill('biz-g-bookings', bookings.slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Service || 'Booking', el('span', { class: 'sub', text: [r.Service, r.Status].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (r.Date === t ? ' warn' : ''), text: (r.Date === t ? 'Today' : nice(r.Date)) + (r.Time ? ' ' + r.Time : '') }))), 'None this week.');
     fill('biz-g-reviews', reviews.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, (r.Where || 'Review') + (r.Rating ? ' · ' + r.Rating + '★' : ''), el('span', { class: 'sub', text: (r.Summary || '').slice(0, 100) })), el('span', { class: 'pill' + (num(r.Rating) != null && num(r.Rating) <= 3 ? ' warn' : ''), text: nice(r.Date) }))), 'All caught up.');
-    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'No open business to-dos.');
+    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'All clear.');
     const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Sales ($)']) || 0 }));
-    if (pts.length >= 2) { put('biz-trend', lineChart(pts, { label: 'Sales per week' })); $('biz-trend-note').textContent = 'Sales per week, last ' + pts.length + ' weeks.'; }
-    else { put('biz-trend'); $('biz-trend-note').textContent = 'The weekly chart starts after two weeks of sales.'; }
+    $('biz-trend-card').hidden = pts.length < 2; $('biz-trend-title').textContent = 'Sales, weekly';
+    put('biz-trend', pts.length >= 2 ? lineChart(pts, { label: 'Sales per week' }) : null);
   }
 
   // ---------- system ----------
@@ -717,7 +709,7 @@
       const items = rows.map((r) => { const [t, s] = line(r); const p = pill(r);
         const flip = key === 'rulesSwitches' && /^(on|off)$/i.test(String(p).trim()) && (data.can || []).includes('switch') ? switchBtn(r.Switch, /^on$/i.test(String(p).trim())) : null;
         return el('li', null, el('span', { class: 'grow' }, t || '', s ? el('span', { class: 'sub', text: s }) : null), flip || (p ? el('span', { class: 'pill' + (/^(on|active)$/i.test(p) ? ' ok' : ''), text: p }) : null)); });
-      return el('details', { class: 'rules' }, el('summary', null, el('b', { text: name }), ' ', el('span', { class: 'muted small', text: blurb + ' · ' + rows.length })), el('ul', { class: 'list' }, ...items));
+      return el('details', { class: 'rules' }, el('summary', { title: blurb }, el('b', { text: name }), ' ', el('span', { class: 'muted small', text: String(rows.length) })), el('ul', { class: 'list' }, ...items));
     }).filter(Boolean);
     $('sys-rules-card').hidden = !groups.length;
     box.replaceChildren(...groups);
@@ -734,7 +726,7 @@
     const stale = src.filter((r) => r['Fresh?'] === 'Stale');
     const fresh = src.filter((r) => r['Fresh?'] === 'Fresh');
     const unknown = src.filter((r) => r['Fresh?'] === 'Unknown');
-    $('sys-status').textContent = stale.length ? plural(stale.length, 'source is', 'sources are') + ' out of date: ' + stale.map((r) => r.Source).join(', ') + '.' : fresh.length ? 'All ' + fresh.length + ' scheduled sources are up to date.' : 'Waiting for the first scheduled runs to report.';
+    $('sys-status').textContent = stale.length ? stale.map((r) => r.Source).join(', ') + ' out of date' : fresh.length ? 'All sources fresh' : 'Waiting for first runs';
     $('sys-dot').hidden = !stale.length;
     const revokeBtn = (label) => { const b = el('button', { class: 'btn small ghost', type: 'button', text: 'Switch off' });
       b.addEventListener('click', async () => {
@@ -743,16 +735,16 @@
         try { await post({ action: 'revoke', label }); load(true); } catch (e) { b.disabled = false; b.textContent = 'Switch off'; alertBanner('Didn’t switch off: ' + e.message); }
       }); return b; };
     fill('sys-members', (data.members || []).map((m) => { const f = feeds[m.Code]; const self = m.Code === me().code;
-      return el('li', null, el('span', { class: 'grow' }, m.Person + (self ? ' (you)' : ''), el('span', { class: 'sub', text: self ? 'This system' : !m.Backend ? 'Not docked yet: their Claude adds a backend link to the Members tab' : f ? (f.state === 'ok' ? 'Shared items read ' + stamp(f.at) + ' · ' + (f.admin.length) + ' to-dos, ' + f.projects.length + ' projects' : f.state === 'needs key' ? 'Docked; this device needs their household key' : f.state) : 'Checking…' })),
-        el('span', { class: 'pill ' + (self || (f && f.state === 'ok') ? 'ok' : 'warn'), text: self ? 'you' : f && f.state === 'ok' ? 'docked' : m.Backend ? 'needs key' : 'waiting' })); }), 'No members yet.');
+      return el('li', null, el('span', { class: 'grow' }, m.Person + (self ? ' (you)' : ''), self ? null : el('span', { class: 'sub', text: !m.Backend ? 'Not docked' : f ? (f.state === 'ok' ? 'Read ' + stamp(f.at) : f.state === 'needs key' ? 'Needs their key here' : f.state) : 'Checking…' })),
+        el('span', { class: 'pill ' + (self || (f && f.state === 'ok') ? 'ok' : 'warn'), text: self ? 'you' : f && f.state === 'ok' ? 'docked' : m.Backend ? 'needs key' : 'waiting' })); }), 'Just you.');
     fill('sys-access', (data.access || []).sort((a, b) => (b.last || '').localeCompare(a.last || '')).map((a) => {
       const bad = a.key === 'denied', today = a.today === todayIso();
-      return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key + (a.scope === 'household' ? ' · shared items only' : ''), el('span', { class: 'sub', text: a.last ? 'last used ' + a.last + (today ? ' · ' + a.reads + (bad ? ' today' : ' reads today') : '') : 'not used yet' })),
+      return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key + (a.scope === 'household' ? ' · shared items only' : ''), el('span', { class: 'sub', text: a.last ? a.last : 'Not used yet' })),
         bad ? el('span', { class: 'pill ' + (today ? 'bad' : 'warn'), text: today ? a.reads + ' today' : 'none today' })
           : a.status !== 'Active' ? el('span', { class: 'pill', text: 'switched off' })
           : a.key === me().label ? el('span', { class: 'pill ok', text: 'this device' })
           : revokeBtn(a.key));
-    }), 'Access is recorded from the next backend update.');
+    }), 'None yet.');
     // ---- insights ----
     const runsAll = (data.runs || []).filter((r) => r['Run ID']);
     const fr = (data.friction || []).filter((f) => f.Kind);
@@ -761,11 +753,11 @@
     const lost = fr.reduce((a, f) => a + (num(f['Minutes lost (est.)']) || 0), 0);
     const healthDays = new Set((data.health || []).map((h) => h.Date)).size;
     put('sys-kpis',
-      kpi('Runs OK', okRate == null ? '—' : Math.round(okRate * 100) + '%', plural(runsAll.length, 'run', 'runs') + ' logged', okRate != null && okRate < 0.95 ? 'warn' : ''),
-      kpi('Snags', String(fr.length), lost ? lost + ' min lost (logged)' : ''),
-      kpi('Sources fresh', fresh.length + stale.length ? Math.round(fresh.length / (fresh.length + stale.length) * 100) + '%' : '—', stale.length ? plural(stale.length, 'stale', 'stale') : 'all on time', stale.length ? 'warn' : ''),
-      kpi('Baseline', Math.min(healthDays, 15) + '/15 days', healthDays >= 15 ? 'charts have limits' : 'limits after 15 days'));
-    const bars = (rows, unit) => rows.length ? el('div', { class: 'bars' }, ...rows.map(([label, v, sub]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: label }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(3, v / rows[0][1] * 100) + '%' })), el('span', { class: 'bv', text: sub })))) : el('p', { class: 'muted', text: 'Nothing logged yet.' });
+      kpi('Runs OK', okRate == null ? '—' : Math.round(okRate * 100) + '%', null, okRate != null && okRate < 0.95 ? 'warn' : ''),
+      kpi('Snags', String(fr.length), lost ? lost + ' min' : ''),
+      kpi('Fresh', fresh.length + stale.length ? Math.round(fresh.length / (fresh.length + stale.length) * 100) + '%' : '—', null, stale.length ? 'warn' : ''),
+      healthDays < 15 ? kpi('Baseline', healthDays + '/15 days') : null);
+    const bars = (rows, unit) => rows.length ? el('div', { class: 'bars' }, ...rows.map(([label, v, sub]) => el('div', { class: 'bar' }, el('span', { class: 'bl', text: label }), el('span', { class: 'bt' }, el('i', { style: 'width:' + Math.max(3, v / rows[0][1] * 100) + '%' })), el('span', { class: 'bv', text: sub })))) : el('p', { class: 'muted', text: 'None.' });
     const byKind = {}; fr.forEach((f) => { const k = f.Kind; byKind[k] = byKind[k] || { n: 0, m: 0 }; byKind[k].n++; byKind[k].m += num(f['Minutes lost (est.)']) || 0; });
     put('sys-pareto', bars(Object.entries(byKind).map(([k, o]) => [k, o.n, o.n + (o.m ? ' · ' + o.m + ' min' : '')]).sort((a, b) => b[1] - a[1])));
     const byFeat = {}; fr.forEach((f) => { const k = f.Feature || 'Other'; byFeat[k] = (byFeat[k] || 0) + 1; });
@@ -773,13 +765,13 @@
     const byAd = {}; runsAll.forEach((r) => { const k = r.Adapter; (byAd[k] = byAd[k] || []).push(r); });
     fill('sys-adapters', Object.entries(byAd).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => {
       const ok = rs.filter((r) => r.Status === 'OK').length, mins = median(rs.map((r) => num(r['Duration (min)']))), calls = median(rs.map((r) => num(r['Tool calls'])));
-      return el('li', null, el('span', { class: 'grow' }, k, el('span', { class: 'sub', text: [plural(rs.length, 'run', 'runs'), mins != null ? 'median ' + mins + ' min' : '', calls != null ? 'median ' + calls + ' tool calls' : '', 'last ' + (rs[rs.length - 1].Started || '')].filter(Boolean).join(' · ') })),
+      return el('li', null, el('span', { class: 'grow' }, k, el('span', { class: 'sub', text: [mins != null ? mins + ' min' : '', rs[rs.length - 1].Started || ''].filter(Boolean).join(' · ') })),
         el('span', { class: 'pill ' + (ok === rs.length ? 'ok' : 'warn'), text: ok + '/' + rs.length + ' OK' }));
-    }), 'No runs logged yet.');
+    }), 'None yet.');
     $('sys-sources').replaceChildren(...src.filter((r) => r['Fresh?'] !== 'n/a' || r.Status === 'Live').map((r) => el('span', { class: 'chip ' + (r['Fresh?'] === 'Fresh' ? 'ok' : r['Fresh?'] === 'Stale' ? 'bad' : r['Fresh?'] === 'Unknown' ? 'warn' : ''), title: (r.Notes || '') }, el('i'), r.Source + (r['Hours since success'] ? ' · ' + r['Hours since success'] + 'h' : r['Fresh?'] === 'Unknown' ? ' · no run yet' : ''))));
     const since = Date.now() - 24 * 3600 * 1000;
     const runs = (data.runs || []).filter((r) => r['Run ID']).filter((r) => { const d = new Date(String(r.Started).replace(' ', 'T')); return isNaN(d) || d.getTime() >= since; }).reverse();
-    fill('sys-runs', runs.map((r) => el('li', null, el('span', { class: 'grow' }, r.Adapter, el('span', { class: 'sub', text: [r.Started, r['Duration (min)'] ? r['Duration (min)'] + ' min' : '', r['Tool calls'] ? r['Tool calls'] + ' calls' : '', r.Note].filter(Boolean).join(' · ') })), el('span', { class: 'pill ' + (r.Status === 'OK' ? 'ok' : r.Status === 'Partial' || r.Status === 'Skipped' ? 'warn' : 'bad'), text: r.Status || '?' }))), 'No runs logged in the last day yet.');
+    fill('sys-runs', runs.map((r) => el('li', null, el('span', { class: 'grow' }, r.Adapter, el('span', { class: 'sub', text: [String(r.Started || '').replace(/^\d{4}-\d{2}-\d{2}\s*/, ''), r['Duration (min)'] ? r['Duration (min)'] + ' min' : ''].filter(Boolean).join(' · ') })), el('span', { class: 'pill ' + (r.Status === 'OK' ? 'ok' : r.Status === 'Partial' || r.Status === 'Skipped' ? 'warn' : 'bad'), text: r.Status || '?' }))), 'None.');
     // indicators
     const inds = (data.lists || []).filter((r) => r.List === 'Indicator');
     const health = data.health || [];
@@ -790,14 +782,18 @@
       const lim = vals.length >= 15 ? xmr(vals.slice(0, -1)) : null;
       const sig = signal(vals, lim);
       return el('div', { class: 'ind' },
-        el('div', { class: 'h' }, el('span', null, el('b', { text: ind.Value }), el('span', { class: 'muted', text: ' · target ' + (ind.Target || '—') })),
-          el('span', { class: 'pill ' + (sig ? 'warn' : pts.length ? 'ok' : ''), text: sig || (pts.length >= 15 ? 'No change' : pts.length ? 'Baseline ' + pts.length + '/15' : 'No data yet') })),
+        el('div', { class: 'h' }, el('span', null, el('b', { text: ind.Value }), ind.Target ? el('span', { class: 'muted', text: ' · ' + ind.Target }) : null),
+          el('span', { class: 'pill ' + (sig ? 'warn' : pts.length ? 'ok' : ''), text: sig || (pts.length >= 15 ? 'Steady' : pts.length ? pts.length + '/15' : 'No data') })),
         pts.length ? chart(pts, lim) : null);
     }));
-    fill('sys-friction', (data.friction || []).slice(-10).reverse().map((f) => el('li', null, el('span', { class: 'grow' }, f['What happened'], el('span', { class: 'sub', text: [f['Logged at'], f.Feature].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: f.Kind }))), 'No snags logged.');
-    fill('sys-releases', (data.releases || []).slice().reverse().slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r['Release ID'] + ' · ' + (r['What changed'] || '').slice(0, 120) + ((r['What changed'] || '').length > 120 ? '…' : ''), el('span', { class: 'sub', text: [r.Date, r['Indicator it should move'] ? 'should move ' + r['Indicator it should move'] : '', r['Review on'] ? 'review ' + nice(r['Review on']) : ''].filter(Boolean).join(' · ') })))), 'No releases yet.');
+    fill('sys-friction', (data.friction || []).slice(-10).reverse().map((f) => el('li', null, el('span', { class: 'grow' }, f['What happened'], el('span', { class: 'sub', text: f.Feature || '' })), el('span', { class: 'pill', text: f.Kind }))), 'None.');
+    fill('sys-releases', (data.releases || []).slice().reverse().slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, clip(r['What changed'], 70), el('span', { class: 'sub', text: [r['Release ID'], r.Date].filter(Boolean).join(' · ') })))), 'None yet.');
     const bl = (data.backlog || []).filter((b) => !/^done$/i.test(b.Status || '') && !/folded/i.test(b.Status || '')).sort((a, b) => (num(b.Score) || 0) - (num(a.Score) || 0));
-    fill('sys-backlog', bl.map((b) => el('li', null, el('span', { class: 'grow' }, b.Idea, el('span', { class: 'sub', text: [b['Backlog ID'], b.Indicator, b.Score ? 'score ' + b.Score : ''].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: b.Status || '' }))), 'Backlog is empty.');
+    fill('sys-backlog', bl.map((b) => el('li', null, el('span', { class: 'grow' }, clip(b.Idea, 70), el('span', { class: 'sub', text: b['Backlog ID'] || '' })), el('span', { class: 'pill', text: b.Status || '' }))), 'Empty.');
+    // empty insight cards say nothing: hide them
+    $('sys-pareto').closest('.grid2').hidden = !fr.length;
+    $('sys-health').closest('.card').hidden = !inds.length;
+    $('sys-friction').closest('.card').hidden = !(data.friction || []).length;
     renderRules();
   }
 
@@ -815,7 +811,7 @@
       await navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: location.hostname, userVerification: 'required', timeout: 60000,
         allowCredentials: [{ type: 'public-key', id: unb64(store.get('life.passkey')) }] } });
       showLock(false);
-    } catch (e) { $('lock-msg').textContent = 'Didn’t unlock. Try again.'; }
+    } catch (e) { $('lock-msg').textContent = 'Try again.'; }
   }
   async function toggleLock() {
     if (lockOn()) { store.del('life.passkey'); lockState(); return; }
@@ -825,13 +821,13 @@
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } });
       store.set('life.passkey', b64(cred.rawId)); lockState();
-    } catch (e) { $('lock-state').textContent = 'Couldn’t set up the lock on this device (' + (e.name || 'error') + ').'; }
+    } catch (e) { $('lock-state').textContent = 'Lock not set (' + (e.name || 'error') + ').'; }
   }
   function lockState() {
     const ok = !HOSTED && !!(window.PublicKeyCredential && navigator.credentials);
     $('lock-toggle').hidden = !ok;
-    $('lock-toggle').textContent = lockOn() ? 'Turn off the lock' : 'Turn on Face ID lock';
-    $('lock-state').textContent = !ok ? (HOSTED ? 'Protected by your phone’s own lock. Keep your tomten link to yourself.' : 'This browser can’t do Face ID or Touch ID.') : lockOn() ? 'Locked with Face ID or Touch ID when the app opens and after 5 minutes away.' : 'Not locked. Anyone holding this unlocked device can open the app.';
+    $('lock-toggle').textContent = lockOn() ? 'Turn off lock' : 'Lock with Face ID';
+    $('lock-state').textContent = !ok ? (HOSTED ? 'Your phone’s lock protects it.' : 'No Face ID in this browser.') : lockOn() ? 'Locks after 5 minutes away.' : 'Not locked.';
   }
   $('unlock').addEventListener('click', unlock);
   $('lock-toggle').addEventListener('click', toggleLock);
@@ -880,8 +876,8 @@
 
   if (installHint) {
     const mac = /Macintosh/.test(navigator.userAgent) && !('ontouchend' in document);
-    alertBanner(mac ? 'Connected. To get the tomten icon: in Safari choose File → Add to Dock (in Chrome: ⋮ → Cast, save and share → Install page as app). Do it now, before switching screens.'
-      : 'Connected. To get the tomten icon: tap Share, then Add to Home Screen. Do it now, before switching screens. Then turn on the Face ID lock under System, Connection and lock.');
+    alertBanner(mac ? 'Connected. Now, before you switch screens: File → Add to Dock.'
+      : 'Connected. Now, before you switch screens: Share → Add to Home Screen.');
   }
   const start = (location.hash || '').slice(1);
   if (conn().url) { go(SCREENS.includes(start) ? start : 'today', false); if (data) render(); load(); } else showSetup();

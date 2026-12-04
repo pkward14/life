@@ -206,3 +206,15 @@ details.rules { border-top: 1px solid var(--line); padding: 8px 0; }
 details.rules:first-child { border-top: 0; }
 details.rules summary { cursor: pointer; padding: 4px 0; }
 details.rules .list { margin-top: 6px; }
+
+/* Quiet pass (Dec 4): legends replace explanation text; the day's progress is a strip, not a sentence */
+.prog { display: flex; gap: 3px; margin-top: 14px; }
+.prog i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.prog i.on { background: var(--fg); }
+.note, #money-trend-note { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; }
+.key { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.key b { display: inline-block; flex: none; }
+.key .tk { width: 2px; height: 12px; background: var(--fg); border-radius: 1px; }
+.key .k1 { width: 14px; height: 2px; background: var(--accent); }
+.key .k2 { width: 14px; border-top: 1.5px dashed var(--muted); }
+.figure { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
