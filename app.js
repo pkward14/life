@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '52'; // bump with version.txt on every release
+  const BUILD = '53'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -785,6 +785,17 @@
           $('sys-newkey').hidden = false;
         } catch (e) { b.disabled = false; b.textContent = 'New key'; alertBanner('No new key made: ' + e.message); }
       }); return b; };
+    // K-085: the app's own recent changes, each with Undo (two taps). The engine refuses anything changed since.
+    const chg = (data.changes || []), canU = (data.can || []).includes('undo');
+    $('sys-changes-card').hidden = !chg.length || !canU;
+    fill('sys-changes', chg.map((c) => { let b = null;
+      if (!c.undone) { b = el('button', { class: 'btn small ghost', type: 'button', text: 'Undo', 'aria-label': 'Undo: ' + c.what });
+        b.addEventListener('click', async () => { if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to undo'; return; }
+          b.disabled = true; b.textContent = 'Undoing…';
+          try { await post({ action: 'undo', log: c.log, row: c.row }); c.undone = true; renderSystem(); load(true); }
+          catch (e) { b.disabled = false; b.dataset.armed = ''; b.textContent = 'Undo'; alertBanner(String(e.message).replace(/^refused: /, 'Not undone: ')); } }); }
+      return el('li', null, el('span', { class: 'grow' }, String(c.item || c.tab), el('span', { class: 'sub', text: stamp(c.at) + ' · ' + String(c.what || '').replace(/ in tomten by [^.(]*/, '').replace(/\.$/, '') })),
+        c.undone ? el('span', { class: 'pill', text: 'undone' }) : b); }), '');
     fill('sys-members', (data.members || []).map((m) => { const f = feeds[m.Code]; const self = m.Code === me().code;
       return el('li', null, el('span', { class: 'grow' }, m.Person + (self ? ' (you)' : ''), self ? null : el('span', { class: 'sub', text: !m.Backend ? 'Not docked' : f ? (f.state === 'ok' ? 'Read ' + stamp(f.at) : f.state === 'needs key' ? 'Needs their key here' : f.state) : 'Checking…' })),
         el('span', { class: 'pill ' + (self || (f && f.state === 'ok') ? 'ok' : 'warn'), text: self ? 'you' : f && f.state === 'ok' ? 'docked' : m.Backend ? 'needs key' : 'waiting' })); }), 'Just you.');

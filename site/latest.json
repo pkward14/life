@@ -1,7 +1,7 @@
 {
- "version": "1.4.3",
+ "version": "1.4.4",
  "date": "2026-12-04",
- "app_build": 52,
+ "app_build": 53,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Tap low or out on the pantry, tap Done on repeats, and update tomten by just asking your Claude."
+ "summary": "Undo in the app, pantry and repeat taps, and update tomten by just asking your Claude."
 }
