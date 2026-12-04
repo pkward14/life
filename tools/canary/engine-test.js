@@ -58,7 +58,7 @@ const ctx = {
   HtmlService: {}
 };
 vm.createContext(ctx);
-vm.runInContext(src + '\n;this.__ = { write_, member_, safe_, KIT_APP_BUILD, STATEMENT, read_, makeTabs_, lifeRead, phoneLink: typeof phoneLink === "function" ? phoneLink : () => {}, sha_ };', ctx);
+vm.runInContext(src + '\n;this.__ = { write_, member_, safe_, KIT_APP_BUILD, STATEMENT, read_, makeTabs_, lifeRead, phoneLink: typeof phoneLink === "function" ? phoneLink : () => {}, nextDue_: typeof nextDue_ === "function" ? nextDue_ : null, sha_ };', ctx);
 const E = ctx.__;
 const pk = E.member_({ parameter: { k: 'aaaaaaaaaaaaaaaa' } }), sj = E.member_({ parameter: { k: 'bbbbbbbbbbbbbbbb' } });
 const res = [];
@@ -116,7 +116,7 @@ ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: '
 ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
 E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
 ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
-ok('B-022 only the owner\'s app reports opens', (E.read_(sj).can || []).join() === 'newkey' && (E.read_(pk).can || []).join() === 'switch,seen,newkey');
+ok('B-022 only the owner\'s app reports opens', (E.read_(sj).can || []).join() === 'newkey' && /^switch,seen,newkey(,rhythm)?$/.test((E.read_(pk).can || []).join()));
 // seen_ name collision (found Dec 4): the read path must keep the access record and never crash on a wrong key
 const opensBefore = books.SYS['App opens'].v.length;
 let denied; try { denied = E.lifeRead('cccccccccccccccc'); } catch (err) { denied = 'threw ' + err.message; }
@@ -134,6 +134,20 @@ E.phoneLink();
 const tab = books.SYS.Keys.v[books.SYS.Keys.v.length - 1];
 const link = LOGS.filter((l) => /Kitchen tablet: https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?k=[0-9a-f]{48}$/.test(l))[0];
 ok('D-017 phoneLink makes the pending key Active and logs its link once', tab[5] === 'Active' && /^[0-9a-f]{64}$/.test(tab[0]) && !!link && E.member_({ parameter: { k: link.split('?k=')[1] } }), tab.join('|'));
+// K-081 tap Done on something that repeats (RP-17)
+const nd = E.nextDue_ || (() => '');
+ok('K-081 next due: weekly on a weekday, done on that day or late', nd('Week (Monday)', '2026-12-07') === '2026-12-14' && nd('Week (Monday)', '2026-12-08') === '2026-12-14', nd('Week (Monday)', '2026-12-07'));
+ok('K-081 next due: 4 weeks (Monday), days, months, plain weeks', nd('4 weeks (Monday)', '2026-11-30') === '2026-12-28' && nd('3 days', '2026-12-04') === '2026-12-07' && nd('Month', '2026-12-04') === '2027-01-04' && nd('2 weeks', '2026-12-04') === '2026-12-18' && nd('whenever', '2026-12-04') === '', [nd('4 weeks (Monday)', '2026-11-30'), nd('Month', '2026-12-04')].join());
+P.Rhythms = new Sheet('Rhythms', [['Item', 'Every', 'Last done', 'Next due', 'Late after (days)', 'Who', 'Notes', 'ID', 'Visibility'], ['Weigh-in', 'Week (Monday)', '', today, '2', 'PK', '', 'R-weighin', 'Private']]);
+P.Tasks.v.push(['Weigh-in: step on the scale', 'Fitness', 'PK', today, 'To do', 'Say weigh-in', 'Chat', 'PK-weighin-' + today, 'Private', 'You', '']);
+P.Schedule.v.push([today, '07:00', 'Weigh-in before breakfast']);
+const rr = E.write_(pk, { action: 'rhythm', id: 'R-weighin' }), rrow = P.Rhythms.v[1];
+ok('K-081 Done sets Last done today and moves Next due on', /^ok \d{4}-\d{2}-\d{2}$/.test(rr) && rrow[2] === today && rrow[3] === rr.split(' ')[1] && rrow[3] > today, rr + ' ' + rrow.join('|'));
+const wt = P.Tasks.v.filter((x) => /^PK-weighin-/.test(x[7]));
+ok('K-081 the dated to-do closes and the next one is added', wt.length === 2 && wt[0][4] === 'Done' && wt[1][7] === 'PK-weighin-' + rrow[3] && wt[1][4] === 'To do' && wt[1][3] === rrow[3], wt.map((x) => x[7] + ':' + x[4]).join(','));
+ok('K-081 today\'s plan block is marked done', /\(done: Weigh-in\)/.test(P.Schedule.v[P.Schedule.v.length - 1][2]), P.Schedule.v[P.Schedule.v.length - 1][2]);
+ok('K-081 logged privately with before and after', P['Change log'].v.some((x) => x[2] === 'Rhythms' && /^Last done , next due /.test(x[7]) && x[9] === 'R-weighin'));
+ok('K-081 household key cannot tick a repeat', E.write_(sj, { action: 'rhythm', id: 'R-weighin' }) === 'bad request' && !('rhythms' in E.read_(sj)));
 console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
 res.forEach((x) => console.log(x.join(' | ')));
 // Known open bugs, expected to fail until their Backlog row is decided. Anything else failing fails the canary.
