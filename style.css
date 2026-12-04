@@ -45,6 +45,9 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 .pill { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
 .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.pill.toggle { font: inherit; font-size: 12px; font-weight: 600; min-width: 48px; min-height: 32px; padding: 4px 12px; background: transparent; cursor: pointer; }
+.pill.toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.pill.toggle:disabled { opacity: .7; cursor: default; }
 .pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
 .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; cursor: pointer; margin-top: 1px; }
 .tick:hover { border-color: var(--accent); }

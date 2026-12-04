@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap">
 <script>try{var th=localStorage.getItem("tomten.theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th;}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -198,7 +198,7 @@
       <div class="card"><h2>Releases</h2><ul class="list" id="sys-releases"></ul></div>
     </div>
     <div class="card"><h2>Backlog</h2><ul class="list" id="sys-backlog"></ul></div>
-    <div class="card" id="sys-rules-card" hidden><h2>Your rules</h2><p class="muted small">How tomten behaves for you, in plain words. To change one, tell your Claude, for example “turn off the weekly review” or “no notifications after 8 PM”.</p><div id="sys-rules"></div></div>
+    <div class="card" id="sys-rules-card" hidden><h2>Your rules</h2><p class="muted small">How tomten behaves for you, in plain words. Tap a switch to turn it on or off. To change anything else, tell your Claude, for example “no notifications after 8 PM”.</p><div id="sys-rules"></div></div>
     <div class="card"><h2>Household</h2><p class="muted small">People whose systems dock to the Household. Their shared items show on Home, marked with their name.</p><ul class="list" id="sys-members"></ul></div>
     <div class="card"><h2>Who’s connected</h2><p class="muted small">Every key that reads your sheets, when it was last used, and failed attempts with a wrong key.</p><ul class="list" id="sys-access"></ul></div>
     <div class="card"><h2>Appearance</h2><div class="seg" id="theme-seg" role="group" aria-label="Appearance">
@@ -237,6 +237,6 @@
   </nav>
 </div>
 <script src="devboard.js?v=1"></script>
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>

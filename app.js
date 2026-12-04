@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '45'; // bump with version.txt on every release
+  const BUILD = '46'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -685,7 +685,7 @@
     svg.setAttribute('aria-label', points.length + ' daily values' + (lim ? ', average ' + lim.mean.toFixed(2) : ''));
     return svg;
   }
-  // ---------- Your rules (K-071): the owner's rule tabs as plain cards, read-only. Change one by telling Claude. ----------
+  // ---------- Your rules (K-071): the owner's rule tabs as plain cards. Switches flip here; change anything else by telling Claude. ----------
   const col = (r, start) => { const k = Object.keys(r).find((h) => h.startsWith(start)); return k ? r[k] : ''; };
   const RULES = [
     ['rulesAsk', 'Ask first', 'What Claude asks you before doing', (r) => [r['When Claude is about to...'], [r['Ask first?'], r.Limit].filter(Boolean).join(' · ')], (r) => r.Status],
@@ -696,13 +696,21 @@
     ['rulesKeep', 'Keep', 'How long things are kept', (r) => [r['Kind of record'], [r['Keep for'], r.Then].filter(Boolean).join(', then ')], () => ''],
     ['ripples', 'Ripples', 'Say it once: every place each thing updates', (r) => [col(r, 'When this comes in'), col(r, 'Also update')], () => '']
   ];
+  // A switch you can flip from the app (K-071 part 2). The engine writes On/Off and Changed on, and logs Before and After.
+  const switchBtn = (name, on) => { const b = el('button', { class: 'pill toggle' + (on ? ' ok' : ''), type: 'button', 'aria-pressed': String(on), 'aria-label': name + ': ' + (on ? 'on' : 'off') + '. Tap to switch ' + (on ? 'off' : 'on'), text: on ? 'On' : 'Off' });
+    b.addEventListener('click', async () => {
+      b.disabled = true; b.textContent = 'Saving…';
+      try { await post({ action: 'switch', name, to: on ? 'Off' : 'On' }); const row = (data.rulesSwitches || []).find((x) => x.Switch === name); if (row) row['On/Off'] = on ? 'Off' : 'On'; renderRules(); load(true); }
+      catch (e) { b.disabled = false; b.textContent = on ? 'On' : 'Off'; alertBanner('That switch didn’t change: ' + e.message); }
+    }); return b; };
   function renderRules() {
     const box = $('sys-rules'); if (!box) return;
     const groups = RULES.map(([key, name, blurb, line, pill]) => {
       const rows = (data[key] || []).filter((r) => Object.keys(r).some((k) => k !== '_row' && String(r[k]).trim()));
       if (!rows.length) return null;
       const items = rows.map((r) => { const [t, s] = line(r); const p = pill(r);
-        return el('li', null, el('span', { class: 'grow' }, t || '', s ? el('span', { class: 'sub', text: s }) : null), p ? el('span', { class: 'pill' + (/^(on|active)$/i.test(p) ? ' ok' : ''), text: p }) : null); });
+        const flip = key === 'rulesSwitches' && /^(on|off)$/i.test(String(p).trim()) && (data.can || []).includes('switch') ? switchBtn(r.Switch, /^on$/i.test(String(p).trim())) : null;
+        return el('li', null, el('span', { class: 'grow' }, t || '', s ? el('span', { class: 'sub', text: s }) : null), flip || (p ? el('span', { class: 'pill' + (/^(on|active)$/i.test(p) ? ' ok' : ''), text: p }) : null)); });
       return el('details', { class: 'rules' }, el('summary', null, el('b', { text: name }), ' ', el('span', { class: 'muted small', text: blurb + ' · ' + rows.length })), el('ul', { class: 'list' }, ...items));
     }).filter(Boolean);
     $('sys-rules-card').hidden = !groups.length;
