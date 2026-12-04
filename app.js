@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '51'; // bump with version.txt on every release
+  const BUILD = '52'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -409,12 +409,24 @@
     const reorder = (data.meals || []).find((m) => m.Date >= t && /reorder/i.test(m['Cooking to-do today'] || ''));
     const bought = pan.map((r) => r.Bought).filter(Boolean).sort().pop();
     $('home-pantry-note').textContent = reorder ? 'Next order ' + nice(reorder.Date) : '';
+    // K-080: tap an In-stock chip twice to mark it Low; Low items get Out. Shown only when the engine offers it.
+    const canP = (data.can || []).includes('pantry');
+    const mark = async (btn, r, to, reset) => { btn.disabled = true;
+      try { await post({ action: 'pantry', item: r.Item, to }); r.Status = to; renderPantry(); load(true); }
+      catch (e) { btn.disabled = false; reset(); alertBanner('That didn’t save: ' + e.message); } };
+    const outBtn = (r) => { if (!canP || r.Status !== 'Low') return null; const b = el('button', { class: 'btn small ghost', type: 'button', text: 'Out', 'aria-label': 'Out of ' + short(r.Item) });
+      b.addEventListener('click', () => mark(b, r, 'Out', () => {})); return b; };
     const group = (label, rows, cls) => rows.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...rows.map((r) =>
-      el('li', null, el('span', { class: 'grow' }, short(r.Item)), qty(r) ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: qty(r) }) : null)))] : [];
+      el('li', null, el('span', { class: 'grow' }, short(r.Item)), qty(r) ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: qty(r) }) : null, outBtn(r))))] : [];
+    const chip = (r) => { const label = short(r.Item);
+      if (!canP) return el('span', { class: 'chip ok', title: r.Item + (qty(r) ? ' · ' + qty(r) : '') }, el('i'), label);
+      const b = el('button', { class: 'chip ok', type: 'button', title: r.Item + (qty(r) ? ' · ' + qty(r) : ''), 'aria-label': label + ', in stock. Tap twice to mark low' }, el('i'), label);
+      b.addEventListener('click', () => { if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.lastChild.textContent = label + ' · low?'; return; }
+        mark(b, r, 'Low', () => { b.dataset.armed = ''; b.lastChild.textContent = label; }); }); return b; };
     const nodes = [].concat(
       group('Low', low, 'warn'),
       group('Coming', coming, ''),
-      have.length ? [el('p', { class: 'kick pantry-k', text: 'In stock' }), el('div', { class: 'chips' }, ...have.map((r) => el('span', { class: 'chip ok', title: r.Item + (qty(r) ? ' · ' + qty(r) : '') }, el('i'), short(r.Item))))] : []);
+      have.length ? [el('p', { class: 'kick pantry-k', text: 'In stock' }), el('div', { class: 'chips' }, ...have.map(chip))] : []);
     $('home-pantry').replaceChildren(...(nodes.length ? nodes : [el('p', { class: 'muted', text: 'Empty.' })]));
   }
 

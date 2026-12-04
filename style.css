@@ -73,6 +73,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 .plan li.cur .grow { font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+button.chip { font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
 .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .chip.ok i { background: var(--ok); } .chip.warn i { background: var(--warn); } .chip.bad i { background: var(--bad); }
 .ind { padding: 10px 0; border-top: 1px solid var(--line); }

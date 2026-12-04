@@ -1,7 +1,7 @@
 {
- "version": "1.4.2",
+ "version": "1.4.3",
  "date": "2026-12-04",
- "app_build": 51,
+ "app_build": 52,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Repeats on your phone: tap Done and the next date moves on by itself. And update tomten by just asking your Claude."
+ "summary": "Tap low or out on the pantry, tap Done on repeats, and update tomten by just asking your Claude."
 }
