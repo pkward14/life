@@ -14,7 +14,7 @@ const sample = {
   meals: [{ Date: today, Day: 'Fri', Breakfast: 'Oats', Lunch: 'Soup', Notes: '' }],
   pantry: [{ Item: 'Milk', Quantity: '1', Unit: 'gal', Status: 'Low' }, { Item: 'Oats', Quantity: '1', Unit: 'bag', Status: 'In stock' }],
   balances: [{ Account: 'Checking', Owner: 'Joint', Kind: 'Bank', Balance: '$4,200', 'As of': today }],
-  schedule: [{ Date: today, Start: '9:00 AM', End: '10:00 AM', Block: 'Admin', 'What to do': 'Bills and email' }, { Date: today, Start: '10:00 AM', End: '11:30 AM', Block: 'Deep work', 'What to do': 'Write' }],
+  schedule: [{ _row: 2, Date: today, Start: '9:00 AM', End: '10:00 AM', Block: 'Admin', 'What to do': 'Bills and email' }, { _row: 3, Date: today, Start: '10:00 AM', End: '11:30 AM', Block: 'Deep work', 'What to do': 'Write' }],
   subscriptions: [], monthly: [], transactions: [], week: [], todayPlan: [], food: [], sessions: [],
   sources: [{ 'Source ID': 'S01', Source: 'Gmail', Status: 'Live', 'Fresh?': 'Fresh', 'Last success': today + ' 09:00' }],
   runs: [{ 'Run ID': 'm-1', Adapter: 'Morning', Started: today + ' 06:51', Status: 'OK' }],
@@ -29,7 +29,7 @@ const sample = {
   ripples: [{ 'Ripple ID': 'RP-01', "When this comes in (from any surface: chat, voice, the app's box, email, a routine)": 'A meal eaten at home', 'Also update, in the same turn, before replying or finishing': 'Pantry, Meals notes' }],
   rhythms: [{ Item: 'Weigh-in', Every: 'Week (Monday)', 'Next due': today, ID: 'R-weighin' }, { Item: 'Batch prep', Every: 'Week (Sunday)', 'Next due': '2026-01-01', ID: 'R-prep' }],
   changes: [{ log: 'H', row: 9, at: today + ' 09:40', tab: 'Pantry', item: 'Milk', what: 'Marked Low in tomten by Alex.', undone: false }, { log: 'P', row: 4, at: today + ' 09:10', tab: 'Tasks', item: 'Call the dentist', what: 'Marked Done in tomten by Alex.', undone: true }],
-  can: ['switch', 'newkey', 'rhythm', 'pantry', 'undo'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
+  can: ['switch', 'newkey', 'rhythm', 'pantry', 'undo', 'block'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = http.createServer((q, r) => {
