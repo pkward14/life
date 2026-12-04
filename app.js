@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '48'; // bump with version.txt on every release
+  const BUILD = '49'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -64,6 +64,18 @@
   const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
   const safeUrl = (u) => /^https?:\/\//.test(u || '') ? u : null;
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  // Detail on demand: a row shows its title; tap it to read the next step. What's open stays open across refreshes.
+  const opened = new Set();
+  const disclose = (key, label, body, cls) => {
+    const open = opened.has(key);
+    const b = el('button', { class: 'disclose' + (cls ? ' ' + cls : ''), type: 'button', 'aria-expanded': String(open) }, ...[].concat(label));
+    body.hidden = !open;
+    b.addEventListener('click', () => { const o = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(o)); body.hidden = !o; if (o) opened.add(key); else opened.delete(key); });
+    return [b, body];
+  };
+  // the chevron rides on the last word so it never wraps onto a line of its own
+  const chev = (t) => { const m = String(t).match(/^(.*\s)?(\S+)$/); return m ? [m[1] || '', el('span', { class: 'nw' }, m[2], el('i', { class: 'chev', 'aria-hidden': 'true' }))] : [t]; };
+  const titled = (key, title, detail) => detail ? disclose(key, chev(title), el('span', { class: 'sub', text: detail })) : [title];
   const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).replace(/[\s,;:.]+\S*$/, '') + '…' : s; };
 
   // ---------- data ----------
@@ -215,8 +227,7 @@
     const byClaude = !householdOnly() && !r._from && (who === 'claude' || who === 'claude starts');
     const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this tomten to-do for me' : 'Start this tomten to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
     return el('li', { class: byClaude ? 'claude' : null }, tick,
-      el('span', { class: 'grow' }, r.Item, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null,
-        r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null,
+      el('span', { class: 'grow' }, ...(() => { const [t, d] = titled('todo:' + (r.ID || r.Item), r.Item, r['Next step']); return [t, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, d]; })(),
         byClaude ? el('a', { class: 'btn small ai', href: ask, target: '_blank', rel: 'noopener', text: who === 'claude' ? 'Give to Claude' : 'Start with Claude' }) : null),
       due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
@@ -303,8 +314,9 @@
       hero.replaceChildren(...[
         el('p', { class: 'kick', text: leadKick }),
         lead ? el('p', { class: 'up' + (bName(lead).length > 24 ? ' long' : '') }, bName(lead)) : el('p', { class: 'up', text: sched.length ? 'Done for today' : 'Nothing planned' }),
-        lead ? el('p', { class: 'when' }, [span(lead), lead['What to do']].filter(Boolean).join(' · ')) : null,
-        how.length ? el('ul', { class: 'how' }, ...how.slice(0, 3).map((s) => el('li', { text: s }))) : null,
+        ...(lead ? (() => { const body = el('div', { class: 'hero-more' }, lead['What to do'] ? el('p', { text: lead['What to do'] }) : null, how.length ? el('ul', { class: 'how' }, ...how.map((s) => el('li', { text: s }))) : null);
+          const [b, d] = lead['What to do'] || how.length ? disclose('hero:' + lead.Date + lead.Start, 'Details', body, 'more') : [null, null];
+          return [el('p', { class: 'when' }, span(lead), b), d]; })() : []),
         lead && safeUrl(lead.Link) ? el('p', null, el('a', { class: 'btn small', href: safeUrl(lead.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null,
         after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), bName(r))))) : null,
         sched.length ? el('div', { class: 'prog', role: 'img', 'aria-label': pastN + ' of ' + sched.length + ' blocks done' }, ...sched.map((r, i) => el('i', { class: i < pastN ? 'on' : null }))) : null].filter(Boolean));
@@ -415,14 +427,14 @@
     const stuck = live.filter((p) => p['Stuck on'] && p.Status !== 'Parked');
     $('home-status').textContent = [open.length + ' open', waiting.length ? waiting.length + ' waiting' : '', stuck.length ? stuck.length + ' stuck' : ''].filter(Boolean).join(' · ');
     const mv = stuck.find((p) => p['Unblock it']);
-    $('home-next').hidden = !mv; $('home-next').replaceChildren(...(mv ? [el('b', { text: mv['Unblock it'] }), document.createTextNode(' · ' + mv.Project)] : []));
+    $('home-next').hidden = true; if (false) $('home-next').replaceChildren(...(mv ? [el('b', { text: mv['Unblock it'] }), document.createTextNode(' · ' + mv.Project)] : []));
     fill('home-todos', open.map(todoRow), 'All clear.');
     const mineC = admin.filter((r) => claudes(r) && !/^(done|skipped|handled)$/i.test(r.Status || ''));
     $('claude-fold').hidden = !mineC.length;
     $('claude-title').textContent = 'Claude · ' + mineC.length;
-    fill('claude-todos', mineC.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null), el('span', { class: 'pill', text: r.Status }))));
-    fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, r.Item, r['Next step'] ? el('span', { class: 'sub', text: clip(r['Next step'], 90) }) : null), el('span', { class: 'pill', text: r.Status }))), 'Nothing.');
-    fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, p.Project, el('span', { class: 'sub', text: clip(p['Stuck on'] || p['Next step'] || '', 90) })), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p['Stuck on'] && p.Status !== 'Parked' ? 'Stuck' : p.Status }))), 'None.');
+    fill('claude-todos', mineC.map((r) => el('li', null, el('span', { class: 'grow' }, ...titled('c:' + (r.ID || r.Item), r.Item, r['Next step'])), el('span', { class: 'pill', text: r.Status }))));
+    fill('home-waiting', waiting.map((r) => el('li', null, el('span', { class: 'grow' }, ...titled('w:' + (r.ID || r.Item), r.Item, r['Next step'])), el('span', { class: 'pill', text: r.Status }))), 'Nothing.');
+    fill('home-projects', live.map((p) => el('li', null, el('span', { class: 'grow' }, ...titled('p:' + (p.ID || p.Project), String(p.Project).replace(/\s*\(.*?\)/g, ''), [p['Stuck on'] && p.Status !== 'Parked' ? 'Stuck on: ' + p['Stuck on'] : '', p['Unblock it'] && p.Status !== 'Parked' ? 'Next: ' + p['Unblock it'] : p['Next step'] || ''].filter(Boolean).join('\n'))), el('span', { class: 'pill' + (p['Stuck on'] && p.Status !== 'Parked' ? ' warn' : ''), text: p['Stuck on'] && p.Status !== 'Parked' ? 'Stuck' : p.Status }))), 'None.');
     renderPantry(); renderYeats();
   }
 

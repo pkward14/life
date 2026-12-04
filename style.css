@@ -218,3 +218,14 @@ details.rules .list { margin-top: 6px; }
 .key .k1 { width: 14px; height: 2px; background: var(--accent); }
 .key .k2 { width: 14px; border-top: 1.5px dashed var(--muted); }
 .figure { font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+
+/* Detail on demand (Dec 4): titles open their next step; the hero opens its notes */
+.disclose { all: unset; cursor: pointer; border-radius: 4px; }
+.disclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disclose .nw { white-space: nowrap; }
+.disclose .chev { display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.disclose[aria-expanded="true"] .chev { transform: rotate(-135deg); margin-bottom: -1px; }
+.list .sub { white-space: pre-line; }
+.disclose.more { margin-left: 10px; font-size: 14px; font-weight: 600; color: var(--fg); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.hero-more { margin-top: 6px; }
+.hero-more p { margin: 0; }
