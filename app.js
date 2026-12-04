@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '49'; // bump with version.txt on every release
+  const BUILD = '50'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -746,6 +746,21 @@
         b.disabled = true; b.textContent = 'Switching off…';
         try { await post({ action: 'revoke', label }); load(true); } catch (e) { b.disabled = false; b.textContent = 'Switch off'; alertBanner('Didn’t switch off: ' + e.message); }
       }); return b; };
+    // D-016: the link is a house key. One tap (and a second to confirm) swaps this phone's key for a new one and
+    // switches the old one off, so a link that may have got out stops working at once.
+    const newKeyBtn = () => { const b = el('button', { class: 'btn small ghost', type: 'button', text: 'New key' });
+      b.addEventListener('click', async () => {
+        if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again for a new key'; return; }
+        b.disabled = true; b.textContent = 'Making…';
+        try {
+          const [, key, url] = String(await post({ action: 'newkey' })).split(' ');
+          if (!HOSTED) { store.set('life.key', key); alertBanner('New key saved on this device. The old one is switched off.'); load(true); return; }
+          window.LIFE_HOSTED.key = key;
+          const link = el('a', { class: 'btn', href: (url || '') + '?k=' + key, target: '_top', text: 'Open my new link' });
+          put('sys-newkey', el('p', { text: 'Done. Your old link is switched off. Open your new link, then add it to your home screen again (Share › Add to Home Screen) and remove the old icon.' }), url ? link : null);
+          $('sys-newkey').hidden = false;
+        } catch (e) { b.disabled = false; b.textContent = 'New key'; alertBanner('No new key made: ' + e.message); }
+      }); return b; };
     fill('sys-members', (data.members || []).map((m) => { const f = feeds[m.Code]; const self = m.Code === me().code;
       return el('li', null, el('span', { class: 'grow' }, m.Person + (self ? ' (you)' : ''), self ? null : el('span', { class: 'sub', text: !m.Backend ? 'Not docked' : f ? (f.state === 'ok' ? 'Read ' + stamp(f.at) : f.state === 'needs key' ? 'Needs their key here' : f.state) : 'Checking…' })),
         el('span', { class: 'pill ' + (self || (f && f.state === 'ok') ? 'ok' : 'warn'), text: self ? 'you' : f && f.state === 'ok' ? 'docked' : m.Backend ? 'needs key' : 'waiting' })); }), 'Just you.');
@@ -754,7 +769,7 @@
       return el('li', null, el('span', { class: 'grow' }, bad ? 'Wrong-key attempts' : a.key + (a.scope === 'household' ? ' · shared items only' : ''), el('span', { class: 'sub', text: a.last ? a.last : 'Not used yet' })),
         bad ? el('span', { class: 'pill ' + (today ? 'bad' : 'warn'), text: today ? a.reads + ' today' : 'none today' })
           : a.status !== 'Active' ? el('span', { class: 'pill', text: 'switched off' })
-          : a.key === me().label ? el('span', { class: 'pill ok', text: 'this device' })
+          : a.key === me().label ? ((data.can || []).includes('newkey') ? newKeyBtn() : el('span', { class: 'pill ok', text: 'this device' }))
           : revokeBtn(a.key));
     }), 'None yet.');
     // ---- insights ----
