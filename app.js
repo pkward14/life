@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '53'; // bump with version.txt on every release
+  const BUILD = '54'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -212,7 +212,49 @@
     renderHome(); renderMoney();
   }
 
-  function todoRow(r) {
+  // ---------- Your next (B-049): one ranked list of what's on you, the same on Today, Home and the dev board ----------
+  // Order (PK, Dec 4): late first; then anything due within 3 days, life dates before tomten work; then what unblocks the
+  // most; then the rest by due date. A to-do waiting on something still open isn't yours to move yet, so it sits in Waiting.
+  const SNOOZE_KEY = 'next.snooze';
+  const snoozed = () => { try { return JSON.parse(store.get(SNOOZE_KEY) || '{}'); } catch (e) { return {}; } };
+  const isSnoozed = (r) => { const d = snoozed()[r.ID || r.Item]; return !!d && d >= todayIso(); };
+  const snooze = (r) => { const m = snoozed(), t = todayIso(); for (const k in m) if (m[k] < t) delete m[k]; m[r.ID || r.Item] = t; store.set(SNOOZE_KEY, JSON.stringify(m)); };
+  const workCat = (r) => /^(business|life system)$/i.test(String(r.Category || '').trim());
+  function yourNext(rows) {
+    const t = todayIso(), soon = addDays(t, 3), all = data.admin || [], backlog = data.backlog || [];
+    const openIds = new Set(all.filter(isOpen).map((r) => r.ID).filter(Boolean)
+      .concat(backlog.filter((b) => !/^(built|done|decided|merged|skipped|shipped)$/i.test(String(b.Status || '').trim())).map((b) => b['Backlog ID'])));
+    const blocked = (r) => (String(r['Waiting on'] || '').match(/\b(?:A|PK|H|B|K)-[\w-]+/g) || []).some((w) => openIds.has(w));
+    const unblocks = (r) => !r.ID ? 0 : backlog.filter((b) => openIds.has(b['Backlog ID']) && String(b.Notes || '').includes(r.ID)).length + all.filter((x) => isOpen(x) && String(x['Waiting on'] || '').includes(r.ID)).length;
+    return rows.filter((r) => isOpen(r) && yours(r) && !blocked(r)).map((r) => {
+      const due = r.Due || '', n = unblocks(r), late = !!due && due < t;
+      const tier = late ? 0 : due && due <= soon ? 1 : n ? 2 : 3;
+      const reason = late ? 'Late' : tier === 1 ? (due === t ? 'Due today' : due === addDays(t, 1) ? 'Due tomorrow' : 'Due ' + new Date(due + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' })) : n ? 'Unblocks ' + n : due ? nice(due) : '';
+      return { r, tier, work: workCat(r) ? 1 : 0, due, n, reason, late, snoozed: isSnoozed(r) };
+    }).sort((a, b) => a.snoozed - b.snoozed || a.tier - b.tier || (a.tier === 1 ? a.work - b.work || a.due.localeCompare(b.due) : 0) || b.n - a.n || (a.due || '9999').localeCompare(b.due || '9999') || a.work - b.work);
+  }
+  // a row in Your next: the usual to-do row, its reason in place of the date, and Not now (hides it here until tomorrow, this device only)
+  function nextRow(x, withSnooze) {
+    let extra = null;
+    if (withSnooze && !x.snoozed) {
+      extra = el('button', { class: 'snooze', type: 'button', text: 'Not now', 'aria-label': 'Not now: ' + x.r.Item });
+      extra.addEventListener('click', () => { snooze(x.r); render(); });
+    }
+    return todoRow(x.r, x.reason ? { text: x.snoozed ? 'Not now' : x.reason, cls: x.late ? 'bad' : x.tier === 1 ? 'warn' : '' } : null, { extra, noTag: true });
+  }
+  // When the hourly reconcile last tested open to-dos against reality (Sources row 'To-do reconcile'); blank until it runs
+  function checkedAt() {
+    const s = (data.sources || []).find((r) => /to-?do reconcile/i.test(r.Source || ''));
+    const at = s && (s['Last success'] || s['Last run'] || '');
+    const m = String(at).match(/(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const h = +m[1], txt = ' · checked ' + ((h % 12) || 12) + ':' + m[2] + (h < 12 ? ' AM' : ' PM');
+    return el('span', { class: 'checked', text: txt });
+  }
+  window.TomtenNext = { list: () => (data ? yourNext(data.admin || []) : []), row: (x) => nextRow(x, true) };
+
+  function todoRow(r, chip, opt) {
+    opt = opt || {};
     const t = todayIso();
     const due = r.Due || '';
     const late = due && due < t;
@@ -227,9 +269,13 @@
     const byClaude = !householdOnly() && !r._from && (who === 'claude' || who === 'claude starts');
     const ask = byClaude ? 'https://claude.ai/new?q=' + encodeURIComponent((who === 'claude' ? 'Do this tomten to-do for me' : 'Start this tomten to-do for me and tell me the one thing left for me') + ': ' + r.Item + (r.ID ? ' (' + r.ID + ')' : '') + '.') : null;
     return el('li', { class: byClaude ? 'claude' : null }, tick,
-      el('span', { class: 'grow' }, ...(() => { const [t, d] = titled('todo:' + (r.ID || r.Item), r.Item, r['Next step']); return [t, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, d]; })(),
+      el('span', { class: 'grow' }, ...(() => {
+        const key = 'todo:' + (r.ID || r.Item);
+        const [t, d] = opt.extra ? disclose(key, chev(r.Item), el('span', { class: 'sub' }, r['Next step'] ? el('span', { class: 'note', text: r['Next step'] }) : null, opt.extra)) : titled(key, r.Item, r['Next step']);
+        return [t, r._from ? el('span', { class: 'tag', text: r._from + '’s' }) : !opt.noTag && !householdOnly() && isPrivate(r) ? el('span', { class: 'tag', text: 'just me' }) : null, d]; })(),
         byClaude ? el('a', { class: 'btn small ai', href: ask, target: '_blank', rel: 'noopener', text: who === 'claude' ? 'Give to Claude' : 'Start with Claude' }) : null),
-      due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
+      chip ? el('span', { class: 'pill' + (chip.cls ? ' ' + chip.cls : ''), text: chip.text, title: due ? 'Due ' + nice(due) : null })
+        : due ? el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(t, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === t ? 'Today' : due === addDays(t, 1) ? 'Tomorrow' : nice(due) }) : null);
   }
   function alertBanner(msg) { $('banner').hidden = false; $('banner').textContent = msg; }
 
@@ -325,8 +371,13 @@
     // the Your day card above carries now and next
     $('nownext').replaceChildren();
 
-    $('needs-title').textContent = focus === 'tomorrow' ? 'Due tomorrow' : 'Needs you';
-    fill('today-todos', needs.map(todoRow), 'All clear.');
+    if (focus === 'tomorrow') { $('needs-title').textContent = 'Due tomorrow'; fill('today-todos', needs.map((r) => todoRow(r)), 'All clear.'); }
+    else {
+      const nx = yourNext(admin), top = nx.filter((x) => !x.snoozed).slice(0, 3), more = nx.length - top.length;
+      $('needs-title').replaceChildren('Your next', checkedAt());
+      fill('today-todos', top.map((x) => nextRow(x, true)), 'All clear.');
+      if (more > 0) { const a = el('a', { class: 'more-link', href: '#home', text: '+' + more + ' more' }); a.addEventListener('click', (e) => { e.preventDefault(); go('home', true); }); $('today-todos').append(el('li', { class: 'more' }, a)); }
+    }
 
     // workout + food cards
     $('workout-title').textContent = 'Workout';
@@ -433,14 +484,16 @@
   function renderHome() {
     document.querySelectorAll('#home-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.who === whoFilter)));
     const admin = (data.admin || []).concat(fromFeeds('admin')).filter(whoOk), projects = (data.projects || []).concat(fromFeeds('projects')).filter(whoOk);
-    const open = admin.filter((r) => isOpen(r) && yours(r)).sort((a, b) => (a.Due || '9999').localeCompare(b.Due || '9999'));
-    const waiting = admin.filter((r) => (r.Status === 'Waiting' || r.Status === 'Booked') && yours(r));
+    const nx = yourNext(admin), open = nx.map((x) => x.r);
+    const inNext = new Set(open);
+    const waiting = admin.filter((r) => ((r.Status === 'Waiting' || r.Status === 'Booked') || (isOpen(r) && !inNext.has(r))) && yours(r));
     const live = projects.filter((p) => p.Status !== 'Done');
     const stuck = live.filter((p) => p['Stuck on'] && p.Status !== 'Parked');
     $('home-status').textContent = [open.length + ' open', waiting.length ? waiting.length + ' waiting' : '', stuck.length ? stuck.length + ' stuck' : ''].filter(Boolean).join(' · ');
     const mv = stuck.find((p) => p['Unblock it']);
     $('home-next').hidden = true; if (false) $('home-next').replaceChildren(...(mv ? [el('b', { text: mv['Unblock it'] }), document.createTextNode(' · ' + mv.Project)] : []));
-    fill('home-todos', open.map(todoRow), 'All clear.');
+    $('home-todos-title').replaceChildren('Your next', checkedAt());
+    fill('home-todos', nx.map((x) => nextRow(x, false)), 'All clear.');
     // K-081: things that repeat, shown only when due within two days or late; Done moves them on (RP-17).
     const rt = todayIso(), soon = addDays(rt, 2), canR = (data.can || []).includes('rhythm');
     const reps = (data.rhythms || []).filter((r) => r.ID && r.Item && /^\d{4}-\d{2}-\d{2}/.test(String(r['Next due'] || '')) && String(r['Next due']).slice(0, 10) <= soon)
@@ -587,7 +640,7 @@
   function bookState(r) { const s = String(r.Status || '').trim(); if (/rewrite later|parked/i.test(s)) return 'Parked'; if (/^open/i.test(s) || s === '') return 'Open'; return 'Settled'; }
   function renderDev() {
     if (!has('dev')) return;
-    window.TomtenDev.render($('dev-board'), { backlog: data.backlog || [], releases: data.releases || [], tasks: data.admin || [], today: todayIso() });
+    window.TomtenDev.render($('dev-board'), { backlog: data.backlog || [], releases: data.releases || [], tasks: data.admin || [], today: todayIso(), next: yourNext(data.admin || []), row: (x) => nextRow(x, false), checked: checkedAt() });
   }
   function renderBook() {
     const rows = (data.book || []).filter((r) => r['#'] || r['As written'] || r.Item);
@@ -632,7 +685,7 @@
       kpi('Waitlist', String(wait.length)),
       kpi('Testers', passed.length + ' of 5', '4 to launch', passed.length >= 4 ? '' : 'warn'));
     fill('biz-testers', testers.map((r) => { const ok = passed.includes(r); return el('li', null, el('span', { class: 'grow' }, r.Tester, r['Where they stalled'] ? el('span', { class: 'sub', text: r['Where they stalled'] }) : null), el('span', { class: 'pill' + (ok ? ' ok' : r['Install date'] ? ' warn' : ''), text: ok ? 'passed' : r['Install date'] ? (r['Where they stalled'] ? 'stalled' : r['Minutes to Today screen'] ? r['Minutes to Today screen'] + ' min' : 'tried') : 'to do' })); }), 'None yet.');
-    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'All clear.');
+    fill('biz-todos', todos.slice(0, 8).map((r) => todoRow(r)), 'All clear.');
     const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Licenses sold']) || 0 }));
     $('biz-trend-card').hidden = pts.length < 2; $('biz-trend-title').textContent = 'Sales, weekly';
     put('biz-trend', pts.length >= 2 ? lineChart(pts, { label: 'Licenses sold per week' }) : null);
@@ -680,7 +733,7 @@
     fill('biz-g-invoices', invoices.sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9'))).slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Invoice, el('span', { class: 'sub', text: r.Invoice + (r.Sent ? ' · sent ' + nice(r.Sent) : '') })), el('span', { class: 'pill' + (r.Due && r.Due < t ? ' bad' : ''), text: money(num(r['Amount ($)']) || 0) + (r.Due ? ' · ' + (r.Due < t ? 'was due ' : 'due ') + nice(r.Due) : '') }))), 'Nothing.');
     fill('biz-g-bookings', bookings.slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Service || 'Booking', el('span', { class: 'sub', text: [r.Service, r.Status].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (r.Date === t ? ' warn' : ''), text: (r.Date === t ? 'Today' : nice(r.Date)) + (r.Time ? ' ' + r.Time : '') }))), 'None this week.');
     fill('biz-g-reviews', reviews.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, (r.Where || 'Review') + (r.Rating ? ' · ' + r.Rating + '★' : ''), el('span', { class: 'sub', text: (r.Summary || '').slice(0, 100) })), el('span', { class: 'pill' + (num(r.Rating) != null && num(r.Rating) <= 3 ? ' warn' : ''), text: nice(r.Date) }))), 'All caught up.');
-    fill('biz-todos', todos.slice(0, 8).map(todoRow), 'All clear.');
+    fill('biz-todos', todos.slice(0, 8).map((r) => todoRow(r)), 'All clear.');
     const pts = weekly.slice(-16).map((r) => ({ x: r['Week of'], v: num(r['Sales ($)']) || 0 }));
     $('biz-trend-card').hidden = pts.length < 2; $('biz-trend-title').textContent = 'Sales, weekly';
     put('biz-trend', pts.length >= 2 ? lineChart(pts, { label: 'Sales per week' }) : null);

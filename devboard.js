@@ -15,6 +15,7 @@
 .tdv-sub{color:var(--muted);font-size:14px;margin:0}
 .tdv-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .tdv-card h3{font-size:13px;color:var(--muted);font-weight:600;margin:0 0 10px}
+.tdv-claude summary{cursor:pointer;list-style:none;padding:0;margin:0;min-height:0}.tdv-claude summary::-webkit-details-marker{display:none}.tdv-claude summary h3{display:inline;margin:0}.tdv-claude[open] summary{margin-bottom:10px}.tdv-claude summary::before{content:'▸ ';color:var(--muted)}.tdv-claude[open] summary::before{content:'▾ '}
 .tdv-two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
 .tdv-stack h4{font-family:var(--serif);font-weight:600;font-size:22px;margin:0 0 2px;letter-spacing:-.01em}
 .tdv-big{font-family:var(--serif);font-weight:600;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
@@ -238,6 +239,9 @@
           el('span', { class: 't' }, el('i', { style: 'left:' + l + '%;width:' + w + '%;background:' + col[i.stage] }), el('b', { class: 'now', style: 'left:' + x(M.today) + '%' }), el('b', { class: 'go', style: 'left:' + x(M.launch) + '%' }))); }));
   }
 
+  // which stack a to-do belongs to, for the Both / tomten / Ragnar switch
+  const stackOf = (r) => /^life system$/i.test(String(r.Category || '').trim()) || /^A-ragnar/i.test(r.ID || '') ? 'Ragnar' : /^business$/i.test(String(r.Category || '').trim()) ? 'tomten' : '';
+
   function render(root, input) {
     if (!root) return;
     if (!document.getElementById('tdv-css')) document.head.append(el('style', { id: 'tdv-css', text: CSS }));
@@ -267,12 +271,18 @@
         seg,
         el('div', { class: 'tdv-two' }, view !== 'Ragnar' ? stackCard(M, 'tomten', tom) : null, view !== 'tomten' ? stackCard(M, 'Ragnar', rag) : null),
         el('div', { class: 'tdv-two' },
-          el('div', { class: 'tdv-card' }, el('h3', { text: 'On you' }),
-            taps.length ? el('ul', { class: 'tdv-list' }, taps.slice(0, 8).map(taskLi)) : el('p', { class: 'tdv-sub', text: 'Nothing.' })),
-          el('div', { class: 'tdv-card' }, el('h3', { text: 'Up next' }),
+          // B-049: the app's own ranked list (same order as Today and Home), with tick and Not now; falls back to the old list
+          input.next && input.row
+            ? el('div', { class: 'tdv-card' }, el('h3', null, 'Your next', input.checked || ''),
+              (() => { const mine = input.next.filter((x) => view === 'all' || stackOf(x.r) === view);
+                return mine.length ? el('ul', { class: 'list' }, mine.slice(0, 8).map(input.row)) : el('p', { class: 'tdv-sub', text: 'Nothing.' }); })())
+            : el('div', { class: 'tdv-card' }, el('h3', { text: 'On you' }),
+              taps.length ? el('ul', { class: 'tdv-list' }, taps.slice(0, 8).map(taskLi)) : el('p', { class: 'tdv-sub', text: 'Nothing.' })),
+          // Claude's queue: there to watch, folded so it never competes with yours
+          el('div', { class: 'tdv-card' }, el('details', { class: 'tdv-claude' }, el('summary', null, el('h3', { text: 'Claude is on · ' + Q.length })),
             el('ul', { class: 'tdv-list' }, Q.map((q, i) => el('li', null, el('span', { class: 'tdv-n', text: String(i + 1) }),
               el('span', { class: 'g' }, q.title, el('span', { class: 's' + (q.late ? ' tdv-late' : ''), text: [q.id, q.due ? (q.late ? 'was due ' : 'due ') + nice(q.due) : '', q.unblocks ? 'unblocks ' + q.unblocks : '', view === 'all' ? q.stack : ''].filter(Boolean).join(' · ') })),
-              el('span', { class: 'tdv-pill' + (q.late ? ' bad' : ''), text: q.who })))))),
+              el('span', { class: 'tdv-pill' + (q.late ? ' bad' : ''), text: q.who }))))))),
         paceCard(M, P, view === 'Ragnar' ? rag.filter((i) => i.open).length : tomOpen),
         el('div', { class: 'tdv-card' }, el('h3', { text: 'In flight' }),
           L.length ? el('ul', { class: 'tdv-list' }, L.slice(0, 14).map((x) => el('li', null, el('span', { class: 'g' }, x.t, el('span', { class: 's', text: x.s })), el('span', { class: 'tdv-pill' + (x.bad ? ' bad' : ''), text: x.p }))))

@@ -230,3 +230,11 @@ details.rules .list { margin-top: 6px; }
 .disclose.more { margin-left: 10px; font-size: 14px; font-weight: 600; color: var(--fg); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .hero-more { margin-top: 6px; }
 .hero-more p { margin: 0; }
+
+/* Your next (B-049): Not now and the checked-at stamp */
+.snooze { all: unset; display: inline-block; margin-top: 8px; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.snooze:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.checked { font-weight: 400; color: var(--muted); }
+.list li.more { border-top: 0; padding-top: 4px; }
+.more-link { font-size: 14px; color: var(--accent); }
+.list .sub .note { display: block; white-space: pre-line; }
