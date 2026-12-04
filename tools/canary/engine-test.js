@@ -17,6 +17,7 @@ Sheet.prototype = {
   getRange(r, c, nr = 1, nc = 1) {
     const s = this;
     return {
+      getValue: () => ((s.v[r - 1] || [])[c - 1]) ?? '',
       getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push(((s.v[r - 1 + i] || [])[c - 1 + j]) ?? ''); out.push(row); } return out; },
       setValues: (vals) => vals.forEach((row, i) => { while (s.v.length < r + i) s.v.push([]); row.forEach((x, j) => { s.v[r - 1 + i][c - 1 + j] = x; }); }),
       setValue: (x) => { while (s.v.length < r) s.v.push([]); s.v[r - 1][c - 1] = x; }
@@ -116,7 +117,7 @@ ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: '
 ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
 E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
 ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
-ok('B-022 only the owner\'s app reports opens', /^newkey(,pantry)?$/.test((E.read_(sj).can || []).join()) && /^switch,seen,newkey(,rhythm)?(,pantry)?$/.test((E.read_(pk).can || []).join()));
+ok('B-022 only the owner\'s app reports opens', /^newkey(,pantry)?(,undo)?$/.test((E.read_(sj).can || []).join()) && /^switch,seen,newkey(,rhythm)?(,pantry)?(,undo)?$/.test((E.read_(pk).can || []).join()));
 // seen_ name collision (found Dec 4): the read path must keep the access record and never crash on a wrong key
 const opensBefore = books.SYS['App opens'].v.length;
 let denied; try { denied = E.lifeRead('cccccccccccccccc'); } catch (err) { denied = 'threw ' + err.message; }
@@ -155,6 +156,27 @@ ok('K-080 Low from the app sets Status and dates the Source note', pl === 'ok' &
 ok('K-080 logged on the shared Change log with before and after', H['Change log'].v.some((x) => x[2] === 'Pantry' && x[7] === 'In stock' && x[8] === 'Low' && x[9] === 'Pantry: Milk'));
 ok('K-080 a household key can mark Out (the Pantry is shared)', E.write_(sj, { action: 'pantry', item: 'Eggs', to: 'Out' }) === 'ok' && H.Pantry.v[2][5] === 'Out' && /^Out in tomten/.test(H.Pantry.v[2][6]));
 ok('K-080 unknown item and bad status refused', E.write_(pk, { action: 'pantry', item: 'Caviar', to: 'Low' }) === 'not found' && E.write_(pk, { action: 'pantry', item: 'Milk', to: 'gone' }) === 'bad request');
+// K-085 Undo from the app (RP-16)
+const logRow = (sh, pred) => { for (let i = sh.v.length - 1; i >= 1; i--) if (pred(sh.v[i])) return i + 1; return 0; };
+if (typeof E.write_ === 'function') {
+  const HL = H['Change log'], PL = P['Change log'];
+  const milkRow = logRow(HL, (x) => x[2] === 'Pantry' && x[9] === 'Pantry: Milk' && x[8] === 'Low');
+  const u1 = E.write_(pk, { action: 'undo', log: 'H', row: milkRow });
+  ok('K-085 undo puts a Pantry status back', u1 === 'ok' && H.Pantry.v[1][5] === 'In stock', u1 + ' ' + H.Pantry.v[1][5]);
+  ok('K-085 an undo is logged and can\'t run twice', HL.v.some((x) => /\(change log row \d+\)$/.test(x[4]) && x[7] === 'Low' && x[8] === 'In stock') && /^refused: already undone/.test(E.write_(pk, { action: 'undo', log: 'H', row: milkRow })));
+  const eggRow = logRow(HL, (x) => x[2] === 'Pantry' && x[9] === 'Pantry: Eggs'); H.Pantry.v[2][5] = 'In stock';
+  ok('K-085 a value changed since is left alone', /^refused: it has changed since/.test(E.write_(sj, { action: 'undo', log: 'H', row: eggRow })) && H.Pantry.v[2][5] === 'In stock');
+  const rhRow = logRow(PL, (x) => x[2] === 'Rhythms' && x[9] === 'R-weighin');
+  const u2 = E.write_(pk, { action: 'undo', log: 'P', row: rhRow });
+  ok('K-085 undo puts a repeat\'s dates back', u2 === 'ok' && P.Rhythms.v[1][2] === '' && P.Rhythms.v[1][3] === today, u2 + ' ' + P.Rhythms.v[1].join('|'));
+  const addRow = logRow(HL, (x) => x[2] === 'Admin' && x[3] === 'Book the plumber');
+  const u3 = E.write_(pk, { action: 'undo', log: 'H', row: addRow }), plumber = H.Admin.v.find((x) => x[0] === 'Book the plumber');
+  ok('K-085 undoing an added to-do marks it Skipped', u3 === 'ok' && plumber && plumber[4] === 'Skipped', u3);
+  const keyRow = logRow(HL, (x) => x[2] === 'Keys');
+  ok('K-085 a household key can\'t undo private changes, and keys are never undone', keyRow > 0 && E.write_(sj, { action: 'undo', log: 'P', row: rhRow }) === 'bad request' && /^refused: that change can't be undone/.test(E.write_(pk, { action: 'undo', log: 'H', row: keyRow })), 'keys log row ' + keyRow);
+  const ch = E.read_(pk).changes || [];
+  ok('K-085 the app gets recent changes with what is already undone', ch.length > 0 && ch.some((x) => x.row === milkRow && x.log === 'H' && x.undone) && ch.every((x) => x.tab !== 'Keys') && !(E.read_(sj).changes || []).some((x) => x.log === 'P'), JSON.stringify(ch.slice(0, 2)));
+}
 console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
 res.forEach((x) => console.log(x.join(' | ')));
 // Known open bugs, expected to fail until their Backlog row is decided. Anything else failing fails the canary.

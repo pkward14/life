@@ -28,7 +28,8 @@ const sample = {
   rulesKeep: [{ 'Kind of record': 'Logs', 'Keep for': 'Forever', Then: 'A dated copy each January' }],
   ripples: [{ 'Ripple ID': 'RP-01', "When this comes in (from any surface: chat, voice, the app's box, email, a routine)": 'A meal eaten at home', 'Also update, in the same turn, before replying or finishing': 'Pantry, Meals notes' }],
   rhythms: [{ Item: 'Weigh-in', Every: 'Week (Monday)', 'Next due': today, ID: 'R-weighin' }, { Item: 'Batch prep', Every: 'Week (Sunday)', 'Next due': '2026-01-01', ID: 'R-prep' }],
-  can: ['switch', 'newkey', 'rhythm', 'pantry'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
+  changes: [{ log: 'H', row: 9, at: today + ' 09:40', tab: 'Pantry', item: 'Milk', what: 'Marked Low in tomten by Alex.', undone: false }, { log: 'P', row: 4, at: today + ' 09:10', tab: 'Tasks', item: 'Call the dentist', what: 'Marked Done in tomten by Alex.', undone: true }],
+  can: ['switch', 'newkey', 'rhythm', 'pantry', 'undo'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = http.createServer((q, r) => {
