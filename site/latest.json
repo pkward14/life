@@ -1,7 +1,7 @@
 {
- "version": "1.4.1",
+ "version": "1.4.2",
  "date": "2026-12-04",
- "app_build": 50,
+ "app_build": 51,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Update tomten by just asking your Claude, in chat or by voice, after one last update in the browser."
+ "summary": "Repeats on your phone: tap Done and the next date moves on by itself. And update tomten by just asking your Claude."
 }

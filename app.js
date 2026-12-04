@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '50'; // bump with version.txt on every release
+  const BUILD = '51'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -429,6 +429,18 @@
     const mv = stuck.find((p) => p['Unblock it']);
     $('home-next').hidden = true; if (false) $('home-next').replaceChildren(...(mv ? [el('b', { text: mv['Unblock it'] }), document.createTextNode(' · ' + mv.Project)] : []));
     fill('home-todos', open.map(todoRow), 'All clear.');
+    // K-081: things that repeat, shown only when due within two days or late; Done moves them on (RP-17).
+    const rt = todayIso(), soon = addDays(rt, 2), canR = (data.can || []).includes('rhythm');
+    const reps = (data.rhythms || []).filter((r) => r.ID && r.Item && /^\d{4}-\d{2}-\d{2}/.test(String(r['Next due'] || '')) && String(r['Next due']).slice(0, 10) <= soon)
+      .sort((x, y) => String(x['Next due']).localeCompare(String(y['Next due'])));
+    $('home-repeats-card').hidden = !reps.length;
+    fill('home-repeats', reps.map((r) => { const due = String(r['Next due']).slice(0, 10), late = due < rt;
+      const b = canR ? el('button', { class: 'btn small', type: 'button', text: 'Done', 'aria-label': 'Done: ' + r.Item }) : null;
+      if (b) b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Saving…';
+        try { const nx = String(await post({ action: 'rhythm', id: r.ID })).split(' ')[1]; r['Next due'] = nx || r['Next due']; r['Last done'] = rt; render(); load(true); }
+        catch (e) { b.disabled = false; b.textContent = 'Done'; alertBanner('That didn’t save: ' + e.message); } });
+      return el('li', null, el('span', { class: 'grow' }, r.Item),
+        el('span', { class: 'pill' + (late ? ' bad' : due <= addDays(rt, 1) ? ' warn' : ''), text: late ? 'was ' + nice(due) : due === rt ? 'Today' : due === addDays(rt, 1) ? 'Tomorrow' : nice(due) }), b); }), '');
     const mineC = admin.filter((r) => claudes(r) && !/^(done|skipped|handled)$/i.test(r.Status || ''));
     $('claude-fold').hidden = !mineC.length;
     $('claude-title').textContent = 'Claude · ' + mineC.length;
