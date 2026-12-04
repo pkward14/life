@@ -27,7 +27,7 @@ const sample = {
   rulesLifecycles: [{ Thing: 'To-do', Step: '1', Status: 'Needs action', Means: 'Open', 'Moves on when': 'Someone starts it', 'Stalled after (days)': '7' }],
   rulesKeep: [{ 'Kind of record': 'Logs', 'Keep for': 'Forever', Then: 'A dated copy each January' }],
   ripples: [{ 'Ripple ID': 'RP-01', "When this comes in (from any surface: chat, voice, the app's box, email, a routine)": 'A meal eaten at home', 'Also update, in the same turn, before replying or finishing': 'Pantry, Meals notes' }],
-  can: ['switch'], access: [], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
+  can: ['switch', 'newkey'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = http.createServer((q, r) => {

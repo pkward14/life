@@ -39,23 +39,26 @@ const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 books.SYS.Keys.v.push([sha('aaaaaaaaaaaaaaaa'), 'PK', 'PK', 'all', 'PK phone', 'Active', '']);
 books.SYS.Keys.v.push([sha('bbbbbbbbbbbbbbbb'), 'Sarah', 'SJ', 'household', 'Sarah phone', 'Active', '']);
 const ss = (id) => ({ getId: () => id, getSpreadsheetTimeZone: () => 'UTC', getSheetByName: (n) => (books[id] || {})[n] || null, insertSheet: (n) => { books[id][n] = new Sheet(n, [[]]); return books[id][n]; } });
+const CACHE_PUTS = [], LOGS = [];
 const ctx = {
   console, Date, JSON, Math, Set, Object, String, Number, Array, RegExp, BigInt, Error,
   SpreadsheetApp: { openById: ss, getActiveSpreadsheet: () => (BOUND ? ss('SYS') : null) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (!BOUND && k === 'SYSTEM_SHEET_ID' ? 'SYS' : null) }) },
-  CacheService: { getScriptCache: () => ({ get: () => null, put() {}, getAll: () => ({}), remove() {} }) },
+  CacheService: { getScriptCache: () => ({ get: () => null, put(k) { CACHE_PUTS.push(k); }, getAll: () => ({}), remove() {} }) },
+  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
+  Logger: { log: (x) => LOGS.push(String(x)) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   Session: { getScriptTimeZone: () => 'UTC', getEffectiveUser: () => ({ getEmail: () => 'x@y' }) },
   Utilities: {
     formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : i.slice(0, 16).replace('T', ' '); },
     computeDigest: (a, s) => [...crypto.createHash('sha256').update(String(s)).digest()].map((b) => (b > 127 ? b - 256 : b)),
-    DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, base64Decode: (s) => [...Buffer.from(s, 'base64')]
+    getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, base64Decode: (s) => [...Buffer.from(s, 'base64')]
   },
   ContentService: { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: {} },
   HtmlService: {}
 };
 vm.createContext(ctx);
-vm.runInContext(src + '\n;this.__ = { write_, member_, safe_, KIT_APP_BUILD, STATEMENT, read_, makeTabs_ };', ctx);
+vm.runInContext(src + '\n;this.__ = { write_, member_, safe_, KIT_APP_BUILD, STATEMENT, read_, makeTabs_, lifeRead, phoneLink: typeof phoneLink === "function" ? phoneLink : () => {}, sha_ };', ctx);
 const E = ctx.__;
 const pk = E.member_({ parameter: { k: 'aaaaaaaaaaaaaaaa' } }), sj = E.member_({ parameter: { k: 'bbbbbbbbbbbbbbbb' } });
 const res = [];
@@ -86,10 +89,10 @@ r = E.write_(pk, { action: 'done', id: 'H-paperwork' });
 const sched = P.Schedule.v[1][2];
 ok('K-050 closing a to-do marks today\'s matching Schedule block done', /\(done/.test(sched), sched);
 ok('Waiting-on row unblocked', H.Admin.v[1][4] === 'Needs action' && H.Admin.v[1][10] === '');
-// K-053 / B-036 household key capture (expected to show the open bug)
-E.write_(sj, { action: 'todo', text: 'weigh-in 148' });
+// K-053 / B-036 / D-018: a household key's note about a person is refused, never written to the shared list
+const sjCapture = E.write_(sj, { action: 'todo', text: 'weigh-in 148' });
 last = rowOf(H.Admin, H.Admin.v.length - 1);
-ok('K-053 household-key capture stays out of the shared list (OPEN BUG expected)', last.Item !== 'weigh-in 148', 'landed on ' + (last.Item === 'weigh-in 148' ? 'Household Admin, Visibility ' + last.Visibility : 'elsewhere'));
+ok('K-053 household-key capture is refused, never shared (D-018)', /^refused/.test(sjCapture) && last.Item !== 'weigh-in 148', 'landed on ' + (last.Item === 'weigh-in 148' ? 'Household Admin, Visibility ' + last.Visibility : 'elsewhere'));
 // household key cannot close a private item
 ok('Household key cannot close a private to-do', E.write_(sj, { action: 'done', id: P.Tasks.v[2] && P.Tasks.v[2][7] }) === 'not found');
 ok('Household key cannot revoke', E.write_(sj, { action: 'revoke', label: 'PK phone' }) === 'bad request');
@@ -113,11 +116,28 @@ ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: '
 ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
 E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
 ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
-ok('B-022 only the owner\'s app reports opens', !E.read_(sj).can && E.read_(pk).can.join() === 'switch,seen');
+ok('B-022 only the owner\'s app reports opens', (E.read_(sj).can || []).join() === 'newkey' && (E.read_(pk).can || []).join() === 'switch,seen,newkey');
+// seen_ name collision (found Dec 4): the read path must keep the access record and never crash on a wrong key
+const opensBefore = books.SYS['App opens'].v.length;
+let denied; try { denied = E.lifeRead('cccccccccccccccc'); } catch (err) { denied = 'threw ' + err.message; }
+ok('Read with a wrong key says denied (no crash)', denied && denied.error === 'denied', JSON.stringify(denied));
+E.lifeRead('bbbbbbbbbbbbbbbb'); E.lifeRead('aaaaaaaaaaaaaaaa');
+ok('Reads never write App opens (only the seen action does)', books.SYS['App opens'].v.length === opensBefore, books.SYS['App opens'].v.length + ' vs ' + opensBefore);
+ok('Reads keep the access record (last use per key)', CACHE_PUTS.some((k) => /^seen:PK phone$/.test(k)), CACHE_PUTS.join(','));
+// D-016 new key for this phone
+const rot = E.write_(sj, { action: 'newkey' }), newK = String(rot).split(' ')[1];
+ok('D-016 new key works and keeps its scope', /^ok [0-9a-f]{48} https:\/\/\S+$/.test(rot) && E.member_({ parameter: { k: newK } }) && E.member_({ parameter: { k: newK } }).scope === 'household', rot);
+ok('D-016 the old key is switched off at once', !E.member_({ parameter: { k: 'bbbbbbbbbbbbbbbb' } }));
+// D-017 phoneLink fills Pending rows; the link only goes to the run log
+books.SYS.Keys.v.push(['', 'PK', 'PK', 'all', 'Kitchen tablet', 'Pending', '']);
+E.phoneLink();
+const tab = books.SYS.Keys.v[books.SYS.Keys.v.length - 1];
+const link = LOGS.filter((l) => /Kitchen tablet: https:\/\/script\.google\.com\/macros\/s\/TEST\/exec\?k=[0-9a-f]{48}$/.test(l))[0];
+ok('D-017 phoneLink makes the pending key Active and logs its link once', tab[5] === 'Active' && /^[0-9a-f]{64}$/.test(tab[0]) && !!link && E.member_({ parameter: { k: link.split('?k=')[1] } }), tab.join('|'));
 console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
 res.forEach((x) => console.log(x.join(' | ')));
 // Known open bugs, expected to fail until their Backlog row is decided. Anything else failing fails the canary.
-const EXPECTED = [/^K-053 /];
+const EXPECTED = [];
 const bad = res.filter((x) => x[0] === 'FAIL' && !EXPECTED.some((re) => re.test(x[1])));
 console.log((bad.length ? 'CANARY FAIL: ' : 'CANARY OK: ') + res.filter((x) => x[0] === 'PASS').length + ' passed, ' + bad.length + ' unexpected failures' + (BOUND ? ' (bound mode)' : ''));
 process.exit(bad.length ? 1 : 0);
