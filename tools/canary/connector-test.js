@@ -84,7 +84,7 @@ const ctx = {
 };
 // The Schema in the test lists the two workbooks by ID, like an owner's after setup.
 vm.createContext(ctx);
-vm.runInContext(src + '\n;this.__ = { member_, lifeRead, doPost, write_ };', ctx);
+vm.runInContext(src + '\n;this.__ = { member_, lifeRead, doPost, doGet, write_ };', ctx);
 const E = ctx.__;
 const call = (k, body) => JSON.parse(E.doPost({ parameter: { api: 'connector', k: k }, postData: { contents: JSON.stringify(body) } }));
 const res = [];
@@ -150,6 +150,33 @@ ok('log: unknown kinds are refused with the list', call(CONN, { tool: 'log', kin
 ok('Unknown tools are refused with the four names', call(CONN, { tool: 'delete' }).tools.join() === 'map,read,write,log');
 ok('After connector calls, the app still logs Run App', (E.write_(E.member_({ parameter: { k: APP } }), { action: 'todo', text: 'Call the vet' }), lastLog(H).Run === 'App'));
 ok('A connector key shows on the app\'s Devices list so the owner can switch it off', (E.lifeRead(APP).access || []).some((x) => x.key === 'ChatGPT' && x.scope === 'connector'));
+
+// The same tools spoken as MCP (ChatGPT developer mode), when the engine has it.
+if (/function mcp_\(/.test(src)) {
+  const rpc = (k, body) => { const out = E.doPost({ parameter: { api: 'mcp', k: k }, postData: { contents: JSON.stringify(body) } }); return out === '' ? '' : JSON.parse(out); };
+  let q = rpc(CONN, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  ok('MCP initialize names tomten and offers tools', q.result && q.result.serverInfo.name === 'tomten' && q.result.capabilities.tools && q.result.protocolVersion === '2025-06-18', JSON.stringify(q));
+  ok('MCP notifications get no answer', rpc(CONN, { jsonrpc: '2.0', method: 'notifications/initialized' }) === '');
+  q = rpc(CONN, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  const tl = (q.result && q.result.tools) || [];
+  ok('MCP tools/list: the four tools; map and read marked read-only, write and log not', tl.map((t) => t.name).join() === 'map,read,write,log' && tl[0].annotations.readOnlyHint === true && tl[1].annotations.readOnlyHint === true && tl[2].annotations.readOnlyHint === false && tl.every((t) => t.inputSchema && t.inputSchema.type === 'object'), JSON.stringify(tl.map((t) => [t.name, t.annotations])));
+  q = rpc(APP, { jsonrpc: '2.0', id: 3, method: 'tools/list' });
+  ok('MCP refuses an app key', q.error && q.error.code === -32001);
+  q = rpc(CONN, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'write', arguments: { workbook: 'Household', tab: 'Pantry', id: 'P-eggs', set: { Status: 'In stock' } } } });
+  ok('MCP tools/call write goes through the same rules and logs', q.result && !q.result.isError && H.Pantry.v[2][1] === 'In stock' && lastLog(H).Run === 'Connector' && JSON.parse(q.result.content[0].text).ok, JSON.stringify(q));
+  q = rpc(CONN, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'write', arguments: { workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { 'Days left': '1' } } } });
+  ok('MCP refusals come back as tool errors the assistant can read', q.result && q.result.isError && /never typed over/.test(q.result.content[0].text));
+  q = rpc(CONN, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'delete', arguments: {} } });
+  ok('MCP unknown tool is an error', q.error && q.error.code === -32602);
+  ok('MCP unknown method is an error', rpc(CONN, { jsonrpc: '2.0', id: 7, method: 'resources/list' }).error.code === -32601);
+  books.SYS.Switches.v[1][1] = 'Off';
+  const nOff = logCount();
+  q = rpc(CONN, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'log', arguments: { kind: 'todo', text: 'Should not land' } } });
+  ok('MCP with the switch off: the call says how to switch it on and writes nothing', q.result && q.result.isError && /Switches/.test(q.result.content[0].text) && logCount() === nOff);
+  const g = E.doGet({ parameter: { api: 'mcp', k: CONN } });
+  ok('MCP over GET is refused, never the app page', /POST only/.test(String(g)), String(g).slice(0, 60));
+  ok('Bad JSON is a parse error', E.doPost({ parameter: { api: 'mcp', k: CONN }, postData: { contents: '{nope' } }).includes('-32700'));
+}
 
 const fails = res.filter((x) => x[0] === 'FAIL');
 res.forEach((x) => console.log(x.join(' | ')));
