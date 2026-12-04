@@ -101,6 +101,9 @@
       const id = r['Backlog ID'].trim(), status = String(r.Status || '').trim();
       let stage = STATUS[status.toLowerCase()];
       if (!stage) { stage = 'next'; bad.push(id + ' has status "' + status + '"'); }
+      // The worker parks a row on PK by starting its Notes with "WAITING ON PK" and leaving Status alone;
+      // such a row can't move until he acts, so it belongs in Waiting, never in Claude's Up next (B-047).
+      if (stage !== 'done' && /^\s*WAITING ON PK/i.test(String(r.Notes || ''))) stage = 'wait';
       const rels = (String(r['Release ID'] || '').match(/R-\d+/g) || []).map((x) => relDate[x]).filter(Boolean).sort();
       const o = { id, stack: id[0] === 'K' ? 'tomten' : 'Ragnar', idea: r.Idea || '', notes: r.Notes || '', status, stage,
         ver: r.Version || '', start: dateOf(r.Start), target: dateOf(r.Target), done: dateOf(r['Done on']), added: dateOf(r['Added on']),
@@ -122,6 +125,11 @@
     // How much a to-do unblocks: Backlog rows still open that name it, plus to-dos waiting on it
     for (const t of tasks) {
       t.unblocks = items.filter((i) => i.open && (i.notes + ' ' + i.idea).includes(t.id)).length + tasks.filter((x) => x.waiting.includes(t.id)).length;
+    }
+    // A to-do is blocked while its Status says it waits, or its Waiting on names something still open (B-047)
+    const openIds = new Set(tasks.map((t) => t.id).concat(items.filter((i) => i.open).map((i) => i.id)));
+    for (const t of tasks) {
+      t.blocked = /^(waiting|booked)$/i.test(t.status.trim()) || (t.waiting.match(/\b(?:A|PK|H|B|K)-[\w-]+/g) || []).some((w) => openIds.has(w));
     }
     return { today, launch, items, tasks, releases, bad };
   }
@@ -161,7 +169,7 @@
     const rank = (x) => (x.late ? 40 : 0) + (x.due && x.due <= soon ? 20 : 0) + (x.unblocks || 0) * 10 + (x.launch ? 10 : 0) + (x.stage === 'doing' ? 6 : x.stage === 'test' ? 4 : 0);
     const rows = M.items.filter((i) => i.open && i.stage !== 'later' && i.stage !== 'wait' && scope(i))
       .map((i) => ({ kind: 'row', id: i.id, title: short(i.idea), due: i.target, late: i.late, launch: i.launch, stage: i.stage, who: i.stage === 'test' ? 'Test' : 'Claude', stack: i.stack, unblocks: 0 }))
-      .concat(M.tasks.filter((x) => !x.you && scope(x)).map((x) => ({ kind: 'todo', id: x.id, title: x.item, due: x.due, late: x.late, launch: x.stack === 'tomten', stage: 'doing', who: x.who || 'Claude', stack: x.stack, unblocks: x.unblocks })));
+      .concat(M.tasks.filter((x) => !x.you && !x.blocked && scope(x)).map((x) => ({ kind: 'todo', id: x.id, title: x.item, due: x.due, late: x.late, launch: x.stack === 'tomten', stage: 'doing', who: x.who || 'Claude', stack: x.stack, unblocks: x.unblocks })));
     return rows.sort((a, b) => rank(b) - rank(a) || String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 8);
   }
 
