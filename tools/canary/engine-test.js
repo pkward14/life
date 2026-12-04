@@ -1,0 +1,123 @@
+// tomten canary, part 1 (K-019): runs the kit engine (engine/Code.gs from the tomten-kit skill) in Node against
+// in-memory sheets. Usage: node engine-test.js <path to Code.gs> [--bound]
+// --bound runs it as if it lived inside the System sheet (no SYSTEM_SHEET_ID; K-018). Exit code 1 on any unexpected failure.
+const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const BOUND = process.argv.includes('--bound');
+
+function Sheet(name, rows) {
+  this.name = name; this.v = rows.map((r) => r.slice());
+}
+Sheet.prototype = {
+  width() { return Math.max(...this.v.map((r) => r.length), 1); },
+  getDataRange() { const s = this; return { getValues: () => s.v.map((r) => { const o = r.slice(); while (o.length < s.width()) o.push(''); return o; }), getDisplayValues: () => s.v.map((r) => r.map(String)) }; },
+  getLastColumn() { return this.v[0].length; },
+  getMaxRows() { return Math.max(this.v.length, 1000); },
+  insertRowsAfter() {},
+  getRange(r, c, nr = 1, nc = 1) {
+    const s = this;
+    return {
+      getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push(((s.v[r - 1 + i] || [])[c - 1 + j]) ?? ''); out.push(row); } return out; },
+      setValues: (vals) => vals.forEach((row, i) => { while (s.v.length < r + i) s.v.push([]); row.forEach((x, j) => { s.v[r - 1 + i][c - 1 + j] = x; }); }),
+      setValue: (x) => { while (s.v.length < r) s.v.push([]); s.v[r - 1][c - 1] = x; }
+    };
+  },
+  appendRow(row) { this.v.push(row); },
+  setFrozenRows() {}, getMaxColumns() { return 26; }, insertColumnsAfter() {}
+};
+const ADMIN_HEAD = ['Item', 'Category', 'For', 'Due', 'Status', 'Next step', 'Source', 'ID', 'Visibility', 'Who does it', 'Waiting on'];
+const LOG_HEAD = ['Logged at', 'Run', 'Tab', 'Item', 'What changed', 'Attention', 'Source', 'Before', 'After', 'Row ID'];
+const today = new Date().toISOString().slice(0, 10);
+const books = {
+  SYS: { Schema: new Sheet('Schema', [['Table ID', 'Workbook', 'Spreadsheet ID', 'Tab'], ['x', 'Household', 'HOUSEHOLD_ID_xxxxxxxxxxxx', 'Admin'], ['y', 'Private', 'PRIVATE_ID_xxxxxxxxxxxxxx', 'Tasks']]),
+         Keys: new Sheet('Keys', [['Key SHA-256', 'Who', 'Code', 'Scope', 'Label', 'Status', 'Notes']]), 'Read me': new Sheet('RM', [['System: the map'], ['What this is', 'x'], ['Your tomten’s name', 'Hearth']]), 'Ask first': new Sheet('AF', [['Rule ID', 'When Claude is about to...', 'Ask first?', 'Status'], ['AF-01', 'Buy anything', 'Always', 'Active']]), 'App opens': new Sheet('AO', [['Date', 'Who', 'Device']]), Switches: new Sheet('SW', [['Switch', 'On/Off', 'What it does', 'Who reads it', 'Changed on'], ['Morning brief', 'On', 'A note', 'Morning routine', '']]) },
+  HOUSEHOLD_ID_xxxxxxxxxxxx: { Admin: new Sheet('Admin', [ADMIN_HEAD, ['Pay water bill', 'To-do', 'PK', '', 'Waiting', '', '', 'H-water', 'Household', 'You', 'H-paperwork']]), Projects: new Sheet('Projects', [['Project', 'Status', 'ID', 'Waiting on']]), 'Change log': new Sheet('CL', [LOG_HEAD]) },
+  PRIVATE_ID_xxxxxxxxxxxxxx: { Tasks: new Sheet('Tasks', [ADMIN_HEAD, ['Find the house paperwork', 'To-do', 'PK', '', 'To do', '', '', 'H-paperwork', 'Private', 'You', '']]),
+    Schedule: new Sheet('Schedule', [['Date', 'Start', 'What to do'], [today, '09:00', 'Find house paperwork in the filing box']]), 'Change log': new Sheet('CL', [LOG_HEAD]), Projects: new Sheet('P', [['Project', 'Status', 'ID', 'Waiting on']]) }
+};
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+books.SYS.Keys.v.push([sha('aaaaaaaaaaaaaaaa'), 'PK', 'PK', 'all', 'PK phone', 'Active', '']);
+books.SYS.Keys.v.push([sha('bbbbbbbbbbbbbbbb'), 'Sarah', 'SJ', 'household', 'Sarah phone', 'Active', '']);
+const ss = (id) => ({ getId: () => id, getSpreadsheetTimeZone: () => 'UTC', getSheetByName: (n) => (books[id] || {})[n] || null, insertSheet: (n) => { books[id][n] = new Sheet(n, [[]]); return books[id][n]; } });
+const ctx = {
+  console, Date, JSON, Math, Set, Object, String, Number, Array, RegExp, BigInt, Error,
+  SpreadsheetApp: { openById: ss, getActiveSpreadsheet: () => (BOUND ? ss('SYS') : null) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (!BOUND && k === 'SYSTEM_SHEET_ID' ? 'SYS' : null) }) },
+  CacheService: { getScriptCache: () => ({ get: () => null, put() {}, getAll: () => ({}), remove() {} }) },
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  Session: { getScriptTimeZone: () => 'UTC', getEffectiveUser: () => ({ getEmail: () => 'x@y' }) },
+  Utilities: {
+    formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : i.slice(0, 16).replace('T', ' '); },
+    computeDigest: (a, s) => [...crypto.createHash('sha256').update(String(s)).digest()].map((b) => (b > 127 ? b - 256 : b)),
+    DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, base64Decode: (s) => [...Buffer.from(s, 'base64')]
+  },
+  ContentService: { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: {} },
+  HtmlService: {}
+};
+vm.createContext(ctx);
+vm.runInContext(src + '\n;this.__ = { write_, member_, safe_, KIT_APP_BUILD, STATEMENT, read_, makeTabs_ };', ctx);
+const E = ctx.__;
+const pk = E.member_({ parameter: { k: 'aaaaaaaaaaaaaaaa' } }), sj = E.member_({ parameter: { k: 'bbbbbbbbbbbbbbbb' } });
+const res = [];
+const ok = (name, cond, detail) => res.push([cond ? 'PASS' : 'FAIL', name, detail || '']);
+const H = books.HOUSEHOLD_ID_xxxxxxxxxxxx, P = books.PRIVATE_ID_xxxxxxxxxxxxxx;
+const rowOf = (sh, i) => Object.fromEntries(sh.v[0].map((h, j) => [h, sh.v[i][j]]));
+
+// K-050 capture routing in the engine
+let r = E.write_(pk, { action: 'todo', text: 'I ate a turkey wrap for lunch' });
+let last = rowOf(P.Tasks, P.Tasks.v.length - 1);
+ok('K-050 statement goes to Private Tasks as Capture', last.Category === 'Capture' && last.Visibility === 'Private' && H.Admin.v.length === 2, r);
+// K-051 Who does it + Next step
+ok('K-051 capture row has Who does it = Claude and a Next step', last['Who does it'] === 'Claude' && !!last['Next step']);
+r = E.write_(pk, { action: 'todo', text: 'Book the plumber', now: true });
+last = rowOf(H.Admin, H.Admin.v.length - 1);
+ok('K-051 Needs-action to-do has Who does it and Next step', last['Who does it'] === 'You' && last['Next step'] === 'Book the plumber' && last.Status === 'Needs action');
+// K-052 Run = App
+const cl = rowOf(H['Change log'], H['Change log'].v.length - 1);
+ok('K-052 app writes log Run "App"', cl.Run === 'App', cl.Run);
+// K-058 formula injection
+E.write_(pk, { action: 'todo', text: '=IMAGE("http://x")' });
+last = rowOf(H.Admin, H.Admin.v.length - 1);
+ok('K-058 leading = is stored as text', String(last.Item).startsWith("'="), last.Item);
+E.write_(pk, { action: 'todo', text: '+1 eggs' });
+ok('K-058 leading + is stored as text', String(rowOf(H.Admin, H.Admin.v.length - 1).Item).startsWith("'+"));
+// K-050 close ripple: schedule block and unblock
+r = E.write_(pk, { action: 'done', id: 'H-paperwork' });
+const sched = P.Schedule.v[1][2];
+ok('K-050 closing a to-do marks today\'s matching Schedule block done', /\(done/.test(sched), sched);
+ok('Waiting-on row unblocked', H.Admin.v[1][4] === 'Needs action' && H.Admin.v[1][10] === '');
+// K-053 / B-036 household key capture (expected to show the open bug)
+E.write_(sj, { action: 'todo', text: 'weigh-in 148' });
+last = rowOf(H.Admin, H.Admin.v.length - 1);
+ok('K-053 household-key capture stays out of the shared list (OPEN BUG expected)', last.Item !== 'weigh-in 148', 'landed on ' + (last.Item === 'weigh-in 148' ? 'Household Admin, Visibility ' + last.Visibility : 'elsewhere'));
+// household key cannot close a private item
+ok('Household key cannot close a private to-do', E.write_(sj, { action: 'done', id: P.Tasks.v[2] && P.Tasks.v[2][7] }) === 'not found');
+ok('Household key cannot revoke', E.write_(sj, { action: 'revoke', label: 'PK phone' }) === 'bad request');
+const rp = E.read_(pk), rs = E.read_(sj);
+ok('K-071 full-access read includes rules', (rp.rulesAsk || []).length === 1 && (rp.rulesSwitches || []).length === 1 && Array.isArray(rp.ripples));
+ok('K-068 read sends the owner\'s name', rp.name === 'Hearth', rp.name);
+ok('K-071 household read has no rules', !('rulesAsk' in rs) && !('rulesSwitches' in rs) && !('ripples' in rs));
+books.SYS.Schema.v[0].push('Columns'); books.SYS.Schema.v[1].push(ADMIN_HEAD.join(' | ') + ' | Extra col'); books.SYS.Schema.v[2].push('Item | Category');
+books.SYS.Schema.v.push(['z', 'Household', 'HOUSEHOLD_ID_xxxxxxxxxxxx', 'Pantry', 'Item | Quantity | Unit | Amount ($)']);
+books.SYS.Schema.v.push(['z2', '(rule)', '', '(rules, not a tab)', '']);
+const before = H.Admin.v.length, adminRow1 = H.Admin.v[1].slice();
+const mk = E.makeTabs_();
+ok('K-063 missing tab created with Schema header', H.Pantry && H.Pantry.v[0].join('|') === 'Item|Quantity|Unit|Amount ($)', JSON.stringify(mk));
+ok('K-063 missing column added at the right edge only', H.Admin.v[0][11] === 'Extra col' && H.Admin.v[0].slice(0, 11).join('|') === ADMIN_HEAD.join('|'));
+ok('K-063 no rows touched', H.Admin.v.length === before && H.Admin.v[1].slice(0, 11).join('|') === adminRow1.slice(0, 11).join('|'));
+ok('K-063 second run changes nothing', E.makeTabs_().length === 0);
+ok('K-071 switch off from app', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'off' }) === 'ok' && books.SYS.Switches.v[1][1] === 'Off' && books.SYS.Switches.v[1][4] !== '');
+const lastLog = P['Change log'].v[P['Change log'].v.length - 1];
+ok('K-071 switch logged privately with before/after', lastLog[2] === 'Switches' && lastLog[7] === 'On' && lastLog[8] === 'Off');
+ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: 'Morning brief', to: 'on' }) === 'bad request' && books.SYS.Switches.v[1][1] === 'Off');
+ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
+E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
+ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
+ok('B-022 only the owner\'s app reports opens', !E.read_(sj).can && E.read_(pk).can.join() === 'switch,seen');
+console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
+res.forEach((x) => console.log(x.join(' | ')));
+// Known open bugs, expected to fail until their Backlog row is decided. Anything else failing fails the canary.
+const EXPECTED = [/^K-053 /];
+const bad = res.filter((x) => x[0] === 'FAIL' && !EXPECTED.some((re) => re.test(x[1])));
+console.log((bad.length ? 'CANARY FAIL: ' : 'CANARY OK: ') + res.filter((x) => x[0] === 'PASS').length + ' passed, ' + bad.length + ' unexpected failures' + (BOUND ? ' (bound mode)' : ''));
+process.exit(bad.length ? 1 : 0);

@@ -1,0 +1,6 @@
+{
+  "name": "tomten-canary",
+  "private": true,
+  "description": "Weekly checks that a fresh tomten would still work (K-019).",
+  "dependencies": { "axe-core": "4.10.2" }
+}

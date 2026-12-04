@@ -1,0 +1,65 @@
+// tomten canary, part 2 (K-019, K-039): loads the app with made-up sample data and runs axe-core on every screen,
+// light and dark, morning, day and evening tints. Usage: node app-audit.js [repo root]. Exit code 1 on any violation.
+// Needs: npm install (axe-core) in this folder; Playwright with Chromium on the machine.
+const { chromium } = require('playwright');
+const path = require('path'), fs = require('fs'), http = require('http');
+const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..'));
+const today = new Date().toISOString().slice(0, 10);
+const sample = {
+  at: today + 'T10:00:00', today, me: { who: 'Alex', code: 'AB', scope: 'all', label: 'Alex phone' },
+  admin: [
+    { Item: 'Book the plumber', Category: 'To-do', For: 'Alex', Due: today, Status: 'Needs action', 'Next step': 'Call Mon', ID: 'H-plumber', Visibility: 'Household', 'Who does it': 'You' },
+    { Item: 'Renew passport', Category: 'Documents', For: 'Alex', Due: '', Status: 'To do', ID: 'AB-passport', Visibility: 'Private', 'Who does it': 'Claude starts' }],
+  projects: [{ Project: 'Kitchen', Area: 'Home', Status: 'Active', 'Next step': 'Get quotes', Updated: today, ID: 'P-kitchen', Visibility: 'Household' }],
+  meals: [{ Date: today, Day: 'Fri', Breakfast: 'Oats', Lunch: 'Soup', Notes: '' }],
+  pantry: [{ Item: 'Milk', Quantity: '1', Unit: 'gal', Status: 'Low' }],
+  balances: [{ Account: 'Checking', Owner: 'Joint', Kind: 'Bank', Balance: '$4,200', 'As of': today }],
+  schedule: [{ Date: today, Start: '9:00 AM', End: '10:00 AM', Block: 'Admin', 'What to do': 'Bills and email' }, { Date: today, Start: '10:00 AM', End: '11:30 AM', Block: 'Deep work', 'What to do': 'Write' }],
+  subscriptions: [], monthly: [], transactions: [], week: [], todayPlan: [], food: [], sessions: [],
+  sources: [{ 'Source ID': 'S01', Source: 'Gmail', Status: 'Live', 'Fresh?': 'Fresh', 'Last success': today + ' 09:00' }],
+  runs: [{ 'Run ID': 'm-1', Adapter: 'Morning', Started: today + ' 06:51', Status: 'OK' }],
+  health: [], friction: [], releases: [], backlog: [], lists: [], members: [],
+  bizWeekly: [{ 'Week of': today, 'Sales ($)': '1200', Orders: '8', 'Expenses ($)': '340' }], bizExpenses: [{ Date: today, Vendor: 'Square', Category: 'Payment fees', 'Amount ($)': '36', 'Business use %': '100', 'Deductible ($)': '36' }, { Date: today, Vendor: 'Adobe', Category: 'Software', 'Amount ($)': '60' }], bizSales: [], bizInvoices: [], bizBookings: [], bizReviews: [],
+  rulesAsk: [{ 'Rule ID': 'AF-01', 'When Claude is about to...': 'Buy anything, or place an order', 'Ask first?': 'Always: say the item and the total, wait for yes', Limit: '', Status: 'Active' }],
+  rulesQuiet: [{ 'Rule ID': 'Q-01', Rule: 'No notifications during quiet hours', Value: '9 PM to 7 AM', Status: 'Active' }],
+  rulesSwitches: [{ Switch: 'Morning brief', 'On/Off': 'On', 'What it does': "A short note each morning" }, { Switch: 'Weekly review', 'On/Off': 'Off', 'What it does': 'A look back each Sunday' }],
+  rulesWho: [{ 'Kind of record': 'Meals, Pantry, groceries', You: 'Yes', 'Others at home': 'Yes', Helpers: 'No' }],
+  rulesLifecycles: [{ Thing: 'To-do', Step: '1', Status: 'Needs action', Means: 'Open', 'Moves on when': 'Someone starts it', 'Stalled after (days)': '7' }],
+  rulesKeep: [{ 'Kind of record': 'Logs', 'Keep for': 'Forever', Then: 'A dated copy each January' }],
+  ripples: [{ 'Ripple ID': 'RP-01', "When this comes in (from any surface: chat, voice, the app's box, email, a routine)": 'A meal eaten at home', 'Also update, in the same turn, before replying or finishing': 'Pantry, Meals notes' }],
+  can: ['switch'], access: [], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
+};
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const srv = http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]); const f = path.join(ROOT, u === '/' ? 'index.html' : u);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+}).listen(8765);
+(async () => {
+  const b = await chromium.launch();
+  const out = {};
+  for (const [scheme, part] of [['light','morning'],['light','day'],['light','evening'],['dark','morning'],['dark','day'],['dark','evening']]) {
+    const ctx = await b.newContext({ colorScheme: scheme, viewport: { width: 390, height: 844 } });
+    await ctx.route('https://backend.example/**', (rt) => rt.fulfill({ contentType: 'application/json', body: JSON.stringify(sample) }));
+    await ctx.route('https://fonts.googleapis.com/**', (rt) => rt.fulfill({ contentType: 'text/css', body: '' }));
+    const p = await ctx.newPage();
+    await p.goto('http://localhost:8765/#u=' + encodeURIComponent('https://backend.example/exec') + '&k=abcdef0123456789');
+    await p.waitForTimeout(1500);
+    const screens = await p.$$eval('section.screen', (s) => s.map((x) => x.id));
+    for (const s of screens) {
+      await p.evaluate((id) => { location.hash = id; }, s);
+      await p.evaluate((id) => { document.querySelectorAll('section.screen').forEach((x) => { x.hidden = x.id !== id; }); }, s);
+      await p.evaluate((pt) => { document.body.dataset.part = pt; }, part); await p.waitForTimeout(200);
+      await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+      const res = await p.evaluate(async () => (await axe.run(document, { resultTypes: ['violations'] })).violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, eg: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split('\n')[1]) })));
+      for (const v of res) { const k = v.id; out[k] = out[k] || { impact: v.impact, help: v.help, where: {} }; out[k].where[scheme + '/' + part + ':' + s] = v.n; out[k].eg = (out[k].eg || []).concat(v.eg.map((e) => scheme + ':' + s + ' ' + e)).slice(0, 8); }
+    }
+    if (false) { await p.evaluate(() => { document.querySelectorAll('section.screen').forEach((x) => { x.hidden = x.id !== 'business'; }); document.querySelectorAll('details.rules').forEach((d) => { d.open = true; }); var c=document.getElementById('biz-kpis'); if(c) c.scrollIntoView(); }); await p.waitForTimeout(200); await p.evaluate(() => { document.querySelectorAll('section.screen').forEach((x) => { x.hidden = x.id !== 'system'; }); document.querySelectorAll('details.rules').forEach((d) => { d.open = true; }); document.getElementById('sys-rules-card').scrollIntoView(); }); await p.waitForTimeout(200); await p.screenshot({ path: path.join(__dirname, 'rules.png') }); }
+    await ctx.close();
+  }
+  await b.close(); srv.close();
+  console.log(JSON.stringify(out, null, 1));
+  const n = Object.keys(out).length;
+  console.log(n ? 'CANARY FAIL: ' + n + ' kinds of accessibility violation' : 'CANARY OK: 0 accessibility violations');
+  process.exit(n ? 1 : 0);
+})();
