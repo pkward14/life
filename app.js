@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '44'; // bump with version.txt on every release
+  const BUILD = '45'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -613,6 +613,7 @@
     const last = weekly[weekly.length - 1], prev = weekly[weekly.length - 2];
     const v = (r, k) => (r ? num(r[k]) : null);
     const sales = v(last, 'Sales ($)'), prevSales = v(prev, 'Sales ($)');
+    const costs = v(last, 'Expenses ($)');
     const invoices = (data.bizInvoices || []).filter((r) => r.Invoice && !/paid|void|cancel/i.test(r.Status || ''));
     const overdue = invoices.filter((r) => r.Due && r.Due < t);
     const owed = invoices.reduce((s, r) => s + (num(r['Amount ($)']) || 0), 0);
@@ -628,7 +629,20 @@
       kpi('Orders', last && v(last, 'Orders') != null ? String(v(last, 'Orders')) : '—'),
       kpi('New customers', last && v(last, 'New customers') != null ? String(v(last, 'New customers')) : '—'),
       kpi('Owed to you', short(owed), overdue.length ? overdue.length + ' overdue' : null, overdue.length ? 'warn' : ''),
-      kpi('Bookings, next 7 days', String(bookings.length)));
+      kpi('Bookings, next 7 days', String(bookings.length)),
+      costs != null ? kpi('Costs this week', short(costs)) : null,
+      costs != null && sales != null ? kpi('Profit this week', short(sales - costs), null, sales - costs < 0 ? 'warn' : '') : null);
+    // Costs and what may be deductible this year (K-067). Record-keeping only: not tax advice, files nothing.
+    const yr = t.slice(0, 4);
+    const exp = (data.bizExpenses || []).filter((r) => String(r.Date || '').slice(0, 4) === yr && num(r['Amount ($)']) != null);
+    const spent = exp.reduce((s, r) => s + num(r['Amount ($)']), 0);
+    const ded = exp.reduce((s, r) => s + (num(r['Deductible ($)']) != null ? num(r['Deductible ($)']) : 0), 0);
+    const byCat = {}; exp.forEach((r) => { const c = r.Category || 'Other'; byCat[c] = (byCat[c] || 0) + num(r['Amount ($)']); });
+    if ($('biz-g-costs-card')) {
+      $('biz-g-costs-card').hidden = !exp.length;
+      $('biz-g-costs-sum').textContent = exp.length ? money(spent) + ' spent in ' + yr + (ded ? ', ' + money(ded) + ' marked as business use' : '') + '. For your records and your accountant; tomten doesn\u2019t give tax advice or file anything.' : '';
+      fill('biz-g-costs', Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([c, n]) => el('li', null, el('span', { class: 'grow', text: c }), el('span', { class: 'pill', text: money(n) }))), 'No costs yet this year.');
+    }
     fill('biz-g-invoices', invoices.sort((a, b) => String(a.Due || '9').localeCompare(String(b.Due || '9'))).slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Invoice, el('span', { class: 'sub', text: r.Invoice + (r.Sent ? ' · sent ' + nice(r.Sent) : '') })), el('span', { class: 'pill' + (r.Due && r.Due < t ? ' bad' : ''), text: money(num(r['Amount ($)']) || 0) + (r.Due ? ' · ' + (r.Due < t ? 'was due ' : 'due ') + nice(r.Due) : '') }))), 'Nothing owed.');
     fill('biz-g-bookings', bookings.slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r.Customer || r.Service || 'Booking', el('span', { class: 'sub', text: [r.Service, r.Status].filter(Boolean).join(' · ') })), el('span', { class: 'pill' + (r.Date === t ? ' warn' : ''), text: (r.Date === t ? 'Today' : nice(r.Date)) + (r.Time ? ' ' + r.Time : '') }))), 'No bookings in the next week.');
     fill('biz-g-reviews', reviews.slice(-6).reverse().map((r) => el('li', null, el('span', { class: 'grow' }, (r.Where || 'Review') + (r.Rating ? ' · ' + r.Rating + '★' : ''), el('span', { class: 'sub', text: (r.Summary || '').slice(0, 100) })), el('span', { class: 'pill' + (num(r.Rating) != null && num(r.Rating) <= 3 ? ' warn' : ''), text: nice(r.Date) }))), 'All caught up.');
