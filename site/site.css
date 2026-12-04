@@ -103,3 +103,9 @@ footer nav a { margin-right: 16px; }
 figure.phone { margin: 24px auto; width: min(340px, 92%); border-radius: 40px; padding: 10px; background: #2B2620; box-shadow: 0 12px 32px rgba(43,38,32,.18); }
 figure.phone img { display: block; width: 100%; border-radius: 30px; }
 figure.phone + figcaption, .shotcap { text-align: center; color: var(--bark-muted); font-size: 14px; margin: 8px 0 0; }
+
+/* Long-form pages: terms, privacy (K-056) */
+.prose { max-width: 68ch; margin: 0 auto; padding: 0 4px; line-height: 1.6; }
+.prose h2 { font-family: Fraunces, Georgia, serif; margin-top: 2em; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 14px; display: block; overflow-x: auto; }
+.prose th, .prose td { text-align: left; vertical-align: top; padding: 8px; border-top: 1px solid rgba(0,0,0,.12); }
