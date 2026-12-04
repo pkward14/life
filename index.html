@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap">
 <script>try{var th=localStorage.getItem("tomten.theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th;}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -50,7 +50,7 @@
     <div class="card hero" id="today-hero" hidden></div>
     <div class="nownext" id="nownext"></div>
     <div class="card">
-      <h2 id="needs-title">Needs you</h2>
+      <h2 id="needs-title">Your next</h2>
       <form class="add" id="add-form" autocomplete="off">
         <input id="add-text" type="text" placeholder="Tell tomten…" aria-label="Tell tomten" enterkeyhint="done">
         <label class="chk"><input id="add-now" type="checkbox"> Today</label>
@@ -78,7 +78,7 @@
       <button type="button" data-who="household">Shared</button>
       <button type="button" data-who="private">Mine</button>
     </div>
-    <div class="card"><h2>To-dos</h2><ul class="list" id="home-todos"></ul></div>
+    <div class="card"><h2 id="home-todos-title">Your next</h2><ul class="list" id="home-todos"></ul></div>
     <details class="card fold" id="claude-fold" hidden><summary id="claude-title">Claude is on it</summary><ul class="list" id="claude-todos"></ul></details>
     <div class="card"><h2>Waiting</h2><ul class="list" id="home-waiting"></ul></div>
     <div class="card" id="home-repeats-card" hidden><h2>Repeats</h2><ul class="list" id="home-repeats"></ul></div>
@@ -235,7 +235,7 @@
     <button type="button" data-go="projects"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg><span class="lbl">Projects</span></button>
   </nav>
 </div>
-<script src="devboard.js?v=2"></script>
-<script src="app.js?v=45"></script>
+<script src="devboard.js?v=3"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>
