@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600&display=swap">
 <script>try{var th=localStorage.getItem("tomten.theme");if(th==="light"||th==="dark")document.documentElement.dataset.theme=th;}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <div class="lock" id="lock" hidden>
@@ -34,7 +34,9 @@
     </div>
   </header>
 
-  <p class="banner" id="banner" hidden></p>
+  <main id="main">
+  <h1 class="sr-only" id="screen-title">tomten</h1>
+  <p class="banner" id="banner" role="status" hidden></p>
 
   <!-- TODAY -->
   <section class="screen" id="today" data-title="Today">
@@ -223,6 +225,7 @@
     </div>
   </section>
 
+  </main>
   <nav class="tabs" id="tabs" aria-label="Screens">
     <button type="button" data-go="today" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="lbl">Today</span></button>
     <button type="button" data-go="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5V15h-5v5.5H5a1 1 0 0 1-1-1Z"/></svg><span class="lbl">Home</span></button>

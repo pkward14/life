@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '40'; // bump with version.txt on every release
+  const BUILD = '42'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -145,6 +145,7 @@
     if (PROJ.includes(name)) store.set('life.proj', name);
     const tab = PROJ.includes(name) ? 'projects' : name;
     document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== name; });
+    const scr = $(name); if ($('screen-title')) $('screen-title').textContent = 'tomten: ' + ((scr && scr.dataset.title) || name);
     document.querySelectorAll('#tabs button').forEach((b) => { if (b.dataset.go !== tab) b.removeAttribute('aria-current'); else b.setAttribute('aria-current', 'page'); });
     $('sys-btn').setAttribute('aria-pressed', String(name === 'system'));
     if (push) history.replaceState(null, '', '#' + name);

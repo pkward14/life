@@ -66,7 +66,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 .fold summary { cursor: pointer; font-weight: 600; }
 .fold[open] summary { margin-bottom: 10px; }
 .plan .t { flex: none; width: 76px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
-.plan li.past { opacity: .5; }
+.plan li.past { opacity: 1; } .plan li.past, .plan li.past * { color: var(--muted); } /* was opacity .5, which made past rows unreadable (K-039); muted colour keeps 4.5:1 */
 .plan li.cur .grow { font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
@@ -124,6 +124,13 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 body[data-part="morning"] .hero { background: color-mix(in srgb, var(--oat) 55%, var(--panel)); }
 body[data-part="day"] .hero { background: color-mix(in srgb, var(--sage) 30%, var(--panel)); }
 body[data-part="evening"] .hero, body[data-part="night"] .hero { background: color-mix(in srgb, var(--fg) 7%, var(--panel)); }
+/* Dark mode: the light tints above washed pale text out to 1.5:1 (K-039). Keep the tint, much weaker. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body[data-part="morning"] .hero { background: color-mix(in srgb, var(--oat) 12%, var(--panel)); }
+  :root:not([data-theme="light"]) body[data-part="day"] .hero { background: color-mix(in srgb, var(--sage) 14%, var(--panel)); }
+}
+:root[data-theme="dark"] body[data-part="morning"] .hero { background: color-mix(in srgb, var(--oat) 12%, var(--panel)); }
+:root[data-theme="dark"] body[data-part="day"] .hero { background: color-mix(in srgb, var(--sage) 14%, var(--panel)); }
 a { color: var(--accent); }
 
 .tag { display: inline-block; margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); vertical-align: 2px; }
@@ -187,3 +194,6 @@ body.locked .app { visibility: hidden; }
 /* brand: native checkboxes and focus in Falu red */
 input[type=checkbox] { accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Screen-reader-only text (K-039): the page heading that names the current screen */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
