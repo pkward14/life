@@ -12,7 +12,7 @@ const sample = {
     { Item: 'Renew passport', Category: 'Documents', For: 'Alex', Due: '', Status: 'To do', ID: 'AB-passport', Visibility: 'Private', 'Who does it': 'Claude starts' }],
   projects: [{ Project: 'Kitchen', Area: 'Home', Status: 'Active', 'Next step': 'Get quotes', Updated: today, ID: 'P-kitchen', Visibility: 'Household' }],
   meals: [{ Date: today, Day: 'Fri', Breakfast: 'Oats', Lunch: 'Soup', Notes: '' }],
-  pantry: [{ Item: 'Milk', Quantity: '1', Unit: 'gal', Status: 'Low' }],
+  pantry: [{ Item: 'Milk', Quantity: '1', Unit: 'gal', Status: 'Low' }, { Item: 'Oats', Quantity: '1', Unit: 'bag', Status: 'In stock' }],
   balances: [{ Account: 'Checking', Owner: 'Joint', Kind: 'Bank', Balance: '$4,200', 'As of': today }],
   schedule: [{ Date: today, Start: '9:00 AM', End: '10:00 AM', Block: 'Admin', 'What to do': 'Bills and email' }, { Date: today, Start: '10:00 AM', End: '11:30 AM', Block: 'Deep work', 'What to do': 'Write' }],
   subscriptions: [], monthly: [], transactions: [], week: [], todayPlan: [], food: [], sessions: [],
@@ -28,7 +28,7 @@ const sample = {
   rulesKeep: [{ 'Kind of record': 'Logs', 'Keep for': 'Forever', Then: 'A dated copy each January' }],
   ripples: [{ 'Ripple ID': 'RP-01', "When this comes in (from any surface: chat, voice, the app's box, email, a routine)": 'A meal eaten at home', 'Also update, in the same turn, before replying or finishing': 'Pantry, Meals notes' }],
   rhythms: [{ Item: 'Weigh-in', Every: 'Week (Monday)', 'Next due': today, ID: 'R-weighin' }, { Item: 'Batch prep', Every: 'Week (Sunday)', 'Next due': '2026-01-01', ID: 'R-prep' }],
-  can: ['switch', 'newkey', 'rhythm'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
+  can: ['switch', 'newkey', 'rhythm', 'pantry'], access: [{ key: 'Alex phone', status: 'Active', scope: 'all', last: today + ' 09:58', today, reads: 3 }, { key: 'Old laptop', status: 'Active', scope: 'all', last: '', today: '', reads: 0 }], license: { ok: true, to: 'Alex (sample)' }, kit: '1.2.2', errors: []
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const srv = http.createServer((q, r) => {

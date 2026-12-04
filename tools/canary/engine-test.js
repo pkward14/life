@@ -116,7 +116,7 @@ ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: '
 ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
 E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
 ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
-ok('B-022 only the owner\'s app reports opens', (E.read_(sj).can || []).join() === 'newkey' && /^switch,seen,newkey(,rhythm)?$/.test((E.read_(pk).can || []).join()));
+ok('B-022 only the owner\'s app reports opens', /^newkey(,pantry)?$/.test((E.read_(sj).can || []).join()) && /^switch,seen,newkey(,rhythm)?(,pantry)?$/.test((E.read_(pk).can || []).join()));
 // seen_ name collision (found Dec 4): the read path must keep the access record and never crash on a wrong key
 const opensBefore = books.SYS['App opens'].v.length;
 let denied; try { denied = E.lifeRead('cccccccccccccccc'); } catch (err) { denied = 'threw ' + err.message; }
@@ -148,6 +148,13 @@ ok('K-081 the dated to-do closes and the next one is added', wt.length === 2 && 
 ok('K-081 today\'s plan block is marked done', /\(done: Weigh-in\)/.test(P.Schedule.v[P.Schedule.v.length - 1][2]), P.Schedule.v[P.Schedule.v.length - 1][2]);
 ok('K-081 logged privately with before and after', P['Change log'].v.some((x) => x[2] === 'Rhythms' && /^Last done , next due /.test(x[7]) && x[9] === 'R-weighin'));
 ok('K-081 household key cannot tick a repeat', E.write_(sj, { action: 'rhythm', id: 'R-weighin' }) === 'bad request' && !('rhythms' in E.read_(sj)));
+// K-080 tap Low or Out on a Pantry item (RP-04)
+H.Pantry = new Sheet('Pantry', [['Item', 'Quantity', 'Unit', 'Bought', 'Use by', 'Status', 'Source'], ['Milk', '1', 'gal', '', '', 'In stock', 'Order Dec 1'], ['Eggs', '6', '', '', '', 'Low', '']]);
+const pl = E.write_(pk, { action: 'pantry', item: 'Milk', to: 'low' });
+ok('K-080 Low from the app sets Status and dates the Source note', pl === 'ok' && H.Pantry.v[1][5] === 'Low' && /^Order Dec 1; Low in tomten \d{4}-\d{2}-\d{2} \(PK\)$/.test(H.Pantry.v[1][6]), H.Pantry.v[1].join('|'));
+ok('K-080 logged on the shared Change log with before and after', H['Change log'].v.some((x) => x[2] === 'Pantry' && x[7] === 'In stock' && x[8] === 'Low' && x[9] === 'Pantry: Milk'));
+ok('K-080 a household key can mark Out (the Pantry is shared)', E.write_(sj, { action: 'pantry', item: 'Eggs', to: 'Out' }) === 'ok' && H.Pantry.v[2][5] === 'Out' && /^Out in tomten/.test(H.Pantry.v[2][6]));
+ok('K-080 unknown item and bad status refused', E.write_(pk, { action: 'pantry', item: 'Caviar', to: 'Low' }) === 'not found' && E.write_(pk, { action: 'pantry', item: 'Milk', to: 'gone' }) === 'bad request');
 console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
 res.forEach((x) => console.log(x.join(' | ')));
 // Known open bugs, expected to fail until their Backlog row is decided. Anything else failing fails the canary.
