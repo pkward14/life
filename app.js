@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '42'; // bump with version.txt on every release
+  const BUILD = '43'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -670,6 +670,30 @@
     svg.setAttribute('aria-label', points.length + ' daily values' + (lim ? ', average ' + lim.mean.toFixed(2) : ''));
     return svg;
   }
+  // ---------- Your rules (K-071): the owner's rule tabs as plain cards, read-only. Change one by telling Claude. ----------
+  const col = (r, start) => { const k = Object.keys(r).find((h) => h.startsWith(start)); return k ? r[k] : ''; };
+  const RULES = [
+    ['rulesAsk', 'Ask first', 'What Claude asks you before doing', (r) => [r['When Claude is about to...'], [r['Ask first?'], r.Limit].filter(Boolean).join(' · ')], (r) => r.Status],
+    ['rulesQuiet', 'Quiet', 'When tomten may nudge you', (r) => [r.Rule, r.Value], (r) => r.Status],
+    ['rulesSwitches', 'Switches', 'What’s on and off', (r) => [r.Switch, r['What it does']], (r) => r['On/Off']],
+    ['rulesWho', 'Who sees', 'What’s shared at home', (r) => [r['Kind of record'], ['You: ' + (r.You || '—'), 'Others at home: ' + (r['Others at home'] || '—'), r.Helpers ? 'Helpers: ' + r.Helpers : ''].filter(Boolean).join(' · ')], () => ''],
+    ['rulesLifecycles', 'Lifecycles', 'The steps things go through', (r) => [r.Thing + ': ' + r.Status, [r.Means, r['Moves on when'] ? 'moves on when ' + r['Moves on when'].toLowerCase() : '', r['Stalled after (days)'] ? 'stalled after ' + r['Stalled after (days)'] + ' days' : ''].filter(Boolean).join(' · ')], () => ''],
+    ['rulesKeep', 'Keep', 'How long things are kept', (r) => [r['Kind of record'], [r['Keep for'], r.Then].filter(Boolean).join(', then ')], () => ''],
+    ['ripples', 'Ripples', 'Say it once: every place each thing updates', (r) => [col(r, 'When this comes in'), col(r, 'Also update')], () => '']
+  ];
+  function renderRules() {
+    const box = $('sys-rules'); if (!box) return;
+    const groups = RULES.map(([key, name, blurb, line, pill]) => {
+      const rows = (data[key] || []).filter((r) => Object.keys(r).some((k) => k !== '_row' && String(r[k]).trim()));
+      if (!rows.length) return null;
+      const items = rows.map((r) => { const [t, s] = line(r); const p = pill(r);
+        return el('li', null, el('span', { class: 'grow' }, t || '', s ? el('span', { class: 'sub', text: s }) : null), p ? el('span', { class: 'pill' + (/^(on|active)$/i.test(p) ? ' ok' : ''), text: p }) : null); });
+      return el('details', { class: 'rules' }, el('summary', null, el('b', { text: name }), ' ', el('span', { class: 'muted small', text: blurb + ' · ' + rows.length })), el('ul', { class: 'list' }, ...items));
+    }).filter(Boolean);
+    $('sys-rules-card').hidden = !groups.length;
+    box.replaceChildren(...groups);
+  }
+
   function renderSystem() {
     const src = (data.sources || []).filter((r) => r['Source ID']);
     const stale = src.filter((r) => r['Fresh?'] === 'Stale');
@@ -739,6 +763,7 @@
     fill('sys-releases', (data.releases || []).slice().reverse().slice(0, 8).map((r) => el('li', null, el('span', { class: 'grow' }, r['Release ID'] + ' · ' + (r['What changed'] || '').slice(0, 120) + ((r['What changed'] || '').length > 120 ? '…' : ''), el('span', { class: 'sub', text: [r.Date, r['Indicator it should move'] ? 'should move ' + r['Indicator it should move'] : '', r['Review on'] ? 'review ' + nice(r['Review on']) : ''].filter(Boolean).join(' · ') })))), 'No releases yet.');
     const bl = (data.backlog || []).filter((b) => !/^done$/i.test(b.Status || '') && !/folded/i.test(b.Status || '')).sort((a, b) => (num(b.Score) || 0) - (num(a.Score) || 0));
     fill('sys-backlog', bl.map((b) => el('li', null, el('span', { class: 'grow' }, b.Idea, el('span', { class: 'sub', text: [b['Backlog ID'], b.Indicator, b.Score ? 'score ' + b.Score : ''].filter(Boolean).join(' · ') })), el('span', { class: 'pill', text: b.Status || '' }))), 'Backlog is empty.');
+    renderRules();
   }
 
   // ---------- Face ID / Touch ID lock (a passkey on this device; nothing leaves the device) ----------

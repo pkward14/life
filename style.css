@@ -197,3 +197,9 @@ input[type=checkbox] { accent-color: var(--accent); }
 
 /* Screen-reader-only text (K-039): the page heading that names the current screen */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Your rules (K-071) */
+details.rules { border-top: 1px solid var(--line); padding: 8px 0; }
+details.rules:first-child { border-top: 0; }
+details.rules summary { cursor: pointer; padding: 4px 0; }
+details.rules .list { margin-top: 6px; }
