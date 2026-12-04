@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '46'; // bump with version.txt on every release
+  const BUILD = '47'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -86,6 +86,7 @@
         store.del('life.denied');
         if (j.error) throw new Error(j.error);
         data = j; last = Date.now(); store.set('life.cache', JSON.stringify(j));
+        markSeen(j);
         loadFeeds();
         $('banner').hidden = !installHint;
         render();
@@ -119,6 +120,11 @@
   }
   const fromFeeds = (name) => Object.values(feeds).flatMap((f) => f[name] || []);
 
+  // Tell the engine this device opened the app today, once a day, only if the engine counts opens (B-022, I08).
+  function markSeen(j) {
+    const d = j && j.today; if (!d || !(j.can || []).includes('seen') || store.get('tomten.seen') === d) return;
+    post({ action: 'seen' }).then(() => store.set('tomten.seen', d)).catch(() => {});
+  }
   async function post(body) {
     const { url, key } = conn();
     if (HOSTED) { const t = String(await rpc('lifeWrite', key, JSON.stringify(body))); if (!/^ok/.test(t)) throw new Error(t); return t; }
