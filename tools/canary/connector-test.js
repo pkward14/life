@@ -45,7 +45,8 @@ const books = {
     'Read me': new Sheet('RM', [['System: the map'], ['Your tomten’s name', 'Hearth']]),
     Ripples: new Sheet('RP', [['Ripple ID', 'When this comes in', 'Record', 'Also update'], ['RP-06', 'A to-do done', 'Its row', 'Schedule, Projects']]),
     'Who sees': new Sheet('WS', [['What', 'Owner', 'Household', 'Helpers'], ['Money', 'Yes', 'No', 'No']]),
-    Switches: new Sheet('SW', [['Switch', 'On/Off', 'What it does', 'Who reads it', 'Changed on'], ['Assistant connector', 'Off', 'Lets an assistant use tomten', 'Engine', ''], ['Morning brief', 'On', '', '', '']])
+    Switches: new Sheet('SW', [['Switch', 'On/Off', 'What it does', 'Who reads it', 'Changed on'], ['Assistant connector', 'Off', 'Lets an assistant use tomten', 'Engine', ''], ['Morning brief', 'On', '', '', ''], ['Engine upkeep', 'Off', 'Hourly mechanical upkeep', 'Engine', '']]),
+    Runs: new Sheet('Runs', [['Run ID', 'Adapter', 'Trigger', 'Started', 'Ended', 'Rows written', 'Errors', 'Tool calls', 'Status', 'Sources read', 'Note']])
   },
   [H_ID]: {
     Admin: new Sheet('Admin', [ADMIN_HEAD, ['Pay water bill', 'To-do', 'PK', '', 'Waiting', '', '', 'H-water', 'Household', 'You', 'H-paperwork']]),
@@ -70,9 +71,12 @@ const ctx = {
   SpreadsheetApp: { openById: ss, getActiveSpreadsheet: () => (BOUND ? ss('SYS') : null) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (!BOUND && k === 'SYSTEM_SHEET_ID' ? 'SYS' : k === 'HOUSEHOLD_SHEET_ID' ? null : null) }) },
   CacheService: { getScriptCache: () => ({ get: () => null, put() {}, getAll: () => ({}), remove() {}, removeAll() {}, putAll() {} }) },
-  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
+  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }), TRIGGERS: [],
+    getProjectTriggers() { return this.TRIGGERS.map((h) => ({ getHandlerFunction: () => h })); },
+    deleteTrigger(t) { const i = this.TRIGGERS.indexOf(t.getHandlerFunction()); if (i !== -1) this.TRIGGERS.splice(i, 1); },
+    newTrigger(h) { const S = this; const b = { timeBased: () => b, everyHours: () => b, create: () => { S.TRIGGERS.push(h); } }; return b; } },
   Logger: { log() {} },
-  LockService: { getScriptLock: () => ({ waitLock() { ctx.__locks++; }, releaseLock() { ctx.__locks--; } }) },
+  LockService: { getScriptLock: () => ({ waitLock() { ctx.__locks++; }, tryLock() { ctx.__locks++; return true; }, releaseLock() { ctx.__locks--; } }) },
   Session: { getScriptTimeZone: () => 'UTC', getEffectiveUser: () => ({ getEmail: () => 'x@y' }) },
   Utilities: {
     formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : i.slice(0, 16).replace('T', ' '); },
@@ -84,7 +88,7 @@ const ctx = {
 };
 // The Schema in the test lists the two workbooks by ID, like an owner's after setup.
 vm.createContext(ctx);
-vm.runInContext(src + '\n;this.__ = { member_, lifeRead, doPost, doGet, write_ };', ctx);
+vm.runInContext(src + '\n;this.__ = { member_, lifeRead, doPost, doGet, write_, upkeep: typeof upkeep === "function" ? upkeep : null, installUpkeep: typeof installUpkeep === "function" ? installUpkeep : null };', ctx);
 const E = ctx.__;
 const call = (k, body) => JSON.parse(E.doPost({ parameter: { api: 'connector', k: k }, postData: { contents: JSON.stringify(body) } }));
 const res = [];
@@ -106,7 +110,7 @@ ok('Off by default: the switch says Off, so every tool is refused', r.error === 
 books.SYS.Switches.v[1][1] = 'On';
 // 1. map
 r = call(CONN, { tool: 'map' });
-ok('map: Schema, Ripples and rules, with no sheet IDs and no Keys row', Array.isArray(r.schema) && r.schema.length === 6 && !r.schema.some((x) => 'Spreadsheet ID' in x || x.Tab === 'Keys') && r.ripples.length === 1 && r.rules.whoSees.length === 1 && r.rules.switches.length === 2 && r.name === 'Hearth', JSON.stringify(r).slice(0, 200));
+ok('map: Schema, Ripples and rules, with no sheet IDs and no Keys row', Array.isArray(r.schema) && r.schema.length === 6 && !r.schema.some((x) => 'Spreadsheet ID' in x || x.Tab === 'Keys') && r.ripples.length === 1 && r.rules.whoSees.length === 1 && r.rules.switches.length === 3 && r.name === 'Hearth', JSON.stringify(r).slice(0, 200));
 // 2. read
 r = call(CONN, { tool: 'read', workbook: 'Household', tab: 'Pantry' });
 ok('read: rows of a mapped table, never the Last 4 column', r.rows && r.rows.length === 1 && r.rows[0].Item === 'Milk' && !('Last 4' in r.rows[0]) && !('_row' in r.rows[0]), JSON.stringify(r));
@@ -176,6 +180,37 @@ if (/function mcp_\(/.test(src)) {
   const g = E.doGet({ parameter: { api: 'mcp', k: CONN } });
   ok('MCP over GET is refused, never the app page', /POST only/.test(String(g)), String(g).slice(0, 60));
   ok('Bad JSON is a parse error', E.doPost({ parameter: { api: 'mcp', k: CONN }, postData: { contents: '{nope' } }).includes('-32700'));
+}
+
+// The engine's own hourly upkeep (K-044 step 4), when the engine has it.
+if (E.upkeep) {
+  const nowStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  P.Tasks.v.push(['Send the forms', 'To-do', 'PK', '', 'Done', '', '', 'A-forms', 'Private', 'You', '']);
+  P.Tasks.v.push(['Pay the fee', 'To-do', 'PK', '', 'Skipped', '', '', 'A-fee', 'Private', 'You', '']);
+  P.Tasks.v.push(['File the return', 'To-do', 'PK', '', 'Waiting', '', '', 'A-return', 'Private', 'You', 'A-forms A-fee']);
+  P.Tasks.v.push(['Open the account', 'To-do', 'PK', '', 'Waiting', '', '', 'A-account', 'Private', 'You', 'A-forms A-open-one']);
+  P.Tasks.v.push(['Book the trip', 'To-do', 'PK', '', 'Waiting', '', '', 'A-trip', 'Private', 'You', 'A-no-such-id']);
+  P.Tasks.v.push(['Renew the car registration', 'To-do', 'PK', '', 'To do', '', '', 'A-open-one', 'Private', 'You', '']);
+  P.Tasks.v.push(['Call the bank about wire', 'To-do', 'PK', '', 'Done', '', '', 'A-bank', 'Private', 'You', '']);
+  P.Schedule.v.push([today, '14:00', 'Call the bank about the wire transfer']);
+  P['Change log'].v.push([nowStamp, 'Chat', 'Tasks', 'Call the bank about wire', 'Marked Done in chat', 'FYI', 'Chat', 'Needs action', 'Done', 'A-bank']);
+  const tasksBefore = JSON.stringify(P.Tasks.v), runsBefore = books.SYS.Runs.v.length;
+  ok('Upkeep does nothing while its switch is Off', E.upkeep() === 'off' && JSON.stringify(P.Tasks.v) === tasksBefore && books.SYS.Runs.v.length === runsBefore);
+  books.SYS.Switches.v[3][1] = 'On';
+  const out = E.upkeep();
+  const row = (id) => P.Tasks.v.find((r) => r[7] === id);
+  ok('Upkeep unblocks a row when every ID it waits on is finished', row('A-return')[4] === 'Needs action' && row('A-return')[10] === '', String(out) + ' ' + JSON.stringify(row('A-return')));
+  ok('Upkeep leaves a row waiting while any of its IDs is open', row('A-account')[4] === 'Waiting' && row('A-account')[10] === 'A-forms A-open-one');
+  ok('Upkeep leaves a row waiting on an ID that does not exist', row('A-trip')[4] === 'Waiting' && row('A-trip')[10] === 'A-no-such-id');
+  ok('Upkeep marks the plan block for a to-do finished in a chat', /\(done: Call the bank about wire\)/.test(P.Schedule.v[P.Schedule.v.length - 1][2]), P.Schedule.v[P.Schedule.v.length - 1][2]);
+  const ul = P['Change log'].v.filter((r) => r[1] === 'Upkeep');
+  ok('Upkeep logs each change with Run Upkeep, Before and After', ul.length === 2 && ul.every((r) => r[7] !== '' && r[8] !== '' && /tomten upkeep/.test(r[6])), JSON.stringify(ul));
+  const run = books.SYS.Runs.v[books.SYS.Runs.v.length - 1];
+  ok('Upkeep adds one Runs row when it changed something', books.SYS.Runs.v.length === runsBefore + 1 && run[1] === 'tomten engine upkeep' && String(run[5]) === '2' && run[8] === 'OK', JSON.stringify(run));
+  ok('Upkeep run twice changes nothing more and adds no Runs row', E.upkeep() === 'ok 0' && books.SYS.Runs.v.length === runsBefore + 1 && P['Change log'].v.filter((r) => r[1] === 'Upkeep').length === 2);
+  ok('Upkeep releases its lock', ctx.__locks === 0);
+  E.installUpkeep(); E.installUpkeep();
+  ok('installUpkeep makes exactly one hourly trigger, however often it runs', ctx.ScriptApp.TRIGGERS.join() === 'upkeep');
 }
 
 const fails = res.filter((x) => x[0] === 'FAIL');
