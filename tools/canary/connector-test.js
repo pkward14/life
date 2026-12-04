@@ -1,0 +1,157 @@
+// tomten canary, part 5 (K-044): the assistant connector (one door for ChatGPT and any other assistant) against
+// in-memory sheets. Usage: node connector-test.js <path to Code.gs> [--bound]. Engines without the connector skip it.
+// Proves: connector keys open only the connector, the switch gates everything, writes go by ID with Before/After,
+// formula columns, keys and logs are protected, and a private fact never lands on the shared sheet (Who sees).
+const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const BOUND = process.argv.includes('--bound');
+if (!/function connector_\(/.test(src)) { console.log('CANARY OK: skipped (this engine has no assistant connector)'); process.exit(0); }
+
+function Sheet(name, rows, formulas) { this.name = name; this.v = rows.map((r) => r.slice()); this.f = formulas || {}; }
+Sheet.prototype = {
+  width() { return Math.max(...this.v.map((r) => r.length), 1); },
+  getDataRange() { const s = this; return { getValues: () => s.v.map((r) => { const o = r.slice(); while (o.length < s.width()) o.push(''); return o; }), getDisplayValues: () => s.v.map((r) => r.map(String)) }; },
+  getLastColumn() { return this.v[0].length; },
+  getMaxRows() { return Math.max(this.v.length, 1000); },
+  insertRowsAfter() {},
+  getRange(r, c, nr = 1, nc = 1) {
+    const s = this;
+    return {
+      getValue: () => ((s.v[r - 1] || [])[c - 1]) ?? '',
+      getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push(((s.v[r - 1 + i] || [])[c - 1 + j]) ?? ''); out.push(row); } return out; },
+      getFormulas: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push(s.f[(r + i) + ':' + (c + j)] || ''); out.push(row); } return out; },
+      setValues: (vals) => vals.forEach((row, i) => { while (s.v.length < r + i) s.v.push([]); row.forEach((x, j) => { s.v[r - 1 + i][c - 1 + j] = x; }); }),
+      setValue: (x) => { while (s.v.length < r) s.v.push([]); s.v[r - 1][c - 1] = x; }
+    };
+  },
+  appendRow(row) { this.v.push(row); },
+  setFrozenRows() {}, getMaxColumns() { return 26; }, insertColumnsAfter() {}
+};
+const ADMIN_HEAD = ['Item', 'Category', 'For', 'Due', 'Status', 'Next step', 'Source', 'ID', 'Visibility', 'Who does it', 'Waiting on'];
+const LOG_HEAD = ['Logged at', 'Run', 'Tab', 'Item', 'What changed', 'Attention', 'Source', 'Before', 'After', 'Row ID'];
+const today = new Date().toISOString().slice(0, 10);
+const H_ID = 'HOUSEHOLD_ID_xxxxxxxxxxxx', P_ID = 'PRIVATE_ID_xxxxxxxxxxxxxx';
+const books = {
+  SYS: {
+    Schema: new Sheet('Schema', [['Table ID', 'Workbook', 'Spreadsheet ID', 'Tab', 'Kind', 'Columns', 'Notes'],
+      ['t1', 'Household', H_ID, 'Admin', 'Record', ADMIN_HEAD.join(' | '), ''],
+      ['t2', 'Private', P_ID, 'Tasks', 'Record', ADMIN_HEAD.join(' | '), ''],
+      ['t3', 'Household', H_ID, 'Pantry', 'Record', 'Item | Status | ID | Last 4 | Days left', 'Days left is a formula'],
+      ['t4', 'Private', P_ID, 'Journal', 'Log', 'Date | Entry | ID', ''],
+      ['t5', 'System', '', 'Keys', 'Record', 'Key SHA-256 | Who', ''],
+      ['t6', 'System', '', 'Switches', 'Rules', 'Switch | On/Off', ''],
+      ['t7', 'Private', P_ID, 'Schedule', 'Record', 'Date | Start | What to do', '']]),
+    Keys: new Sheet('Keys', [['Key SHA-256', 'Who', 'Code', 'Scope', 'Label', 'Status', 'Notes']]),
+    'Read me': new Sheet('RM', [['System: the map'], ['Your tomten’s name', 'Hearth']]),
+    Ripples: new Sheet('RP', [['Ripple ID', 'When this comes in', 'Record', 'Also update'], ['RP-06', 'A to-do done', 'Its row', 'Schedule, Projects']]),
+    'Who sees': new Sheet('WS', [['What', 'Owner', 'Household', 'Helpers'], ['Money', 'Yes', 'No', 'No']]),
+    Switches: new Sheet('SW', [['Switch', 'On/Off', 'What it does', 'Who reads it', 'Changed on'], ['Assistant connector', 'Off', 'Lets an assistant use tomten', 'Engine', ''], ['Morning brief', 'On', '', '', '']])
+  },
+  [H_ID]: {
+    Admin: new Sheet('Admin', [ADMIN_HEAD, ['Pay water bill', 'To-do', 'PK', '', 'Waiting', '', '', 'H-water', 'Household', 'You', 'H-paperwork']]),
+    Pantry: new Sheet('Pantry', [['Item', 'Status', 'ID', 'Last 4', 'Days left'], ['Milk', 'In stock', 'P-milk', '1234', '3']], { '2:5': '=TODAY()-1' }),
+    Projects: new Sheet('Projects', [['Project', 'Status', 'ID', 'Waiting on']]), 'Change log': new Sheet('CL', [LOG_HEAD])
+  },
+  [P_ID]: {
+    Tasks: new Sheet('Tasks', [ADMIN_HEAD, ['Find the house paperwork', 'To-do', 'PK', '', 'To do', '', '', 'H-paperwork', 'Private', 'You', '']]),
+    Journal: new Sheet('Journal', [['Date', 'Entry', 'ID'], [today, 'A good day', 'J-1']]),
+    Schedule: new Sheet('Schedule', [['Date', 'Start', 'What to do'], [today, '09:00', 'Find house paperwork in the filing box']]),
+    'Change log': new Sheet('CL', [LOG_HEAD]), Projects: new Sheet('P', [['Project', 'Status', 'ID', 'Waiting on']])
+  }
+};
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const APP = 'aaaaaaaaaaaaaaaa', CONN = 'cccccccccccccccccccccccc', OLD = 'dddddddddddddddddddddddd';
+books.SYS.Keys.v.push([sha(APP), 'PK', 'PK', 'all', 'PK phone', 'Active', '']);
+books.SYS.Keys.v.push([sha(CONN), 'PK', 'PK', 'connector', 'ChatGPT', 'Active', '']);
+books.SYS.Keys.v.push([sha(OLD), 'PK', 'PK', 'connector', 'Old ChatGPT', 'Revoked', '']);
+const ss = (id) => ({ getId: () => id, getSpreadsheetTimeZone: () => 'UTC', getSheetByName: (n) => (books[id] || {})[n] || null, insertSheet: (n) => { books[id][n] = new Sheet(n, [[]]); return books[id][n]; } });
+const ctx = {
+  console, Date, JSON, Math, Set, Object, String, Number, Array, RegExp, BigInt, Error,
+  SpreadsheetApp: { openById: ss, getActiveSpreadsheet: () => (BOUND ? ss('SYS') : null) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (!BOUND && k === 'SYSTEM_SHEET_ID' ? 'SYS' : k === 'HOUSEHOLD_SHEET_ID' ? null : null) }) },
+  CacheService: { getScriptCache: () => ({ get: () => null, put() {}, getAll: () => ({}), remove() {}, removeAll() {}, putAll() {} }) },
+  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
+  Logger: { log() {} },
+  LockService: { getScriptLock: () => ({ waitLock() { ctx.__locks++; }, releaseLock() { ctx.__locks--; } }) },
+  Session: { getScriptTimeZone: () => 'UTC', getEffectiveUser: () => ({ getEmail: () => 'x@y' }) },
+  Utilities: {
+    formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : i.slice(0, 16).replace('T', ' '); },
+    computeDigest: (a, s) => [...crypto.createHash('sha256').update(String(s)).digest()].map((b) => (b > 127 ? b - 256 : b)),
+    getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, base64Decode: (s) => [...Buffer.from(s, 'base64')]
+  },
+  ContentService: { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: {} },
+  HtmlService: {}, __locks: 0
+};
+// The Schema in the test lists the two workbooks by ID, like an owner's after setup.
+vm.createContext(ctx);
+vm.runInContext(src + '\n;this.__ = { member_, lifeRead, doPost, write_ };', ctx);
+const E = ctx.__;
+const call = (k, body) => JSON.parse(E.doPost({ parameter: { api: 'connector', k: k }, postData: { contents: JSON.stringify(body) } }));
+const res = [];
+const ok = (name, cond, detail) => res.push([cond ? 'PASS' : 'FAIL', name, detail || '']);
+const H = books[H_ID], P = books[P_ID];
+const lastLog = (book) => { const v = book['Change log'].v, r = v[v.length - 1]; return Object.fromEntries(LOG_HEAD.map((h, j) => [h, r[j]])); };
+const logCount = () => H['Change log'].v.length + P['Change log'].v.length;
+
+// Keys: a connector key opens only the connector, and an app key never opens the connector.
+ok('Connector key cannot open the app or its data', !E.member_({ parameter: { k: CONN } }) && E.lifeRead(CONN).error === 'denied');
+ok('Connector key cannot use app actions (new key, switches)', E.doPost({ parameter: { k: CONN }, postData: { contents: '{"action":"newkey"}' } }) === 'denied');
+ok('App key cannot open the connector', call(APP, { tool: 'map' }).error === 'denied');
+ok('Switched-off connector key is refused', call(OLD, { tool: 'map' }).error === 'denied');
+ok('A wrong key is refused', call('eeeeeeeeeeeeeeeeeeeeeeee', { tool: 'map' }).error === 'denied');
+// The switch gates everything, and nothing is written while it is off.
+const n0 = logCount();
+let r = call(CONN, { tool: 'log', kind: 'todo', text: 'Book the plumber' });
+ok('Off by default: the switch says Off, so every tool is refused', r.error === 'off' && /Switches/.test(r.say) && logCount() === n0 && H.Admin.v.length === 2, JSON.stringify(r));
+books.SYS.Switches.v[1][1] = 'On';
+// 1. map
+r = call(CONN, { tool: 'map' });
+ok('map: Schema, Ripples and rules, with no sheet IDs and no Keys row', Array.isArray(r.schema) && r.schema.length === 6 && !r.schema.some((x) => 'Spreadsheet ID' in x || x.Tab === 'Keys') && r.ripples.length === 1 && r.rules.whoSees.length === 1 && r.rules.switches.length === 2 && r.name === 'Hearth', JSON.stringify(r).slice(0, 200));
+// 2. read
+r = call(CONN, { tool: 'read', workbook: 'Household', tab: 'Pantry' });
+ok('read: rows of a mapped table, never the Last 4 column', r.rows && r.rows.length === 1 && r.rows[0].Item === 'Milk' && !('Last 4' in r.rows[0]) && !('_row' in r.rows[0]), JSON.stringify(r));
+ok('read: one row by ID', call(CONN, { tool: 'read', workbook: 'Private', tab: 'Tasks', id: 'H-paperwork' }).rows.length === 1);
+ok('read: Keys is refused even though Schema lists it', call(CONN, { tool: 'read', workbook: 'System', tab: 'Keys' }).error === 'not on the map');
+ok('read: a tab not on the map is refused', call(CONN, { tool: 'read', workbook: 'Private', tab: 'Secrets' }).error === 'not on the map');
+// 3. write by ID
+r = call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { Status: 'Low' } });
+let cl = lastLog(H);
+ok('write: changes the cell by ID', r.ok && H.Pantry.v[1][1] === 'Low', JSON.stringify(r));
+ok('write: Change log row has Run Connector, Before, After and Row ID', cl.Run === 'Connector' && cl.Before === '{"Status":"In stock"}' && cl.After === '{"Status":"Low"}' && cl['Row ID'] === 'P-milk' && /assistant connector/.test(cl.Source), JSON.stringify(cl));
+ok('write: the lock is held and released', ctx.__locks === 0);
+r = call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { Item: '=IMPORTXML("http://x")' } });
+ok('write: text starting with = is stored as text, never a formula', String(H.Pantry.v[1][0]).startsWith("'="), H.Pantry.v[1][0]);
+r = call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { 'Days left': '9' } });
+ok('write: formula columns are refused and left alone', r.error === 'formula columns' && H.Pantry.v[1][4] === '3', JSON.stringify(r));
+ok('write: unknown columns are refused', call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { Colour: 'red' } }).error === 'unknown columns');
+ok('write: the ID itself cannot be changed', /ID/.test(call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-milk', set: { ID: 'P-x' } }).error));
+ok('write: a missing ID is not found unless add is sent', call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-eggs', set: { Item: 'Eggs' } }).error === 'not found' && H.Pantry.v.length === 2);
+r = call(CONN, { tool: 'write', workbook: 'Household', tab: 'Pantry', id: 'P-eggs', set: { Item: 'Eggs', Status: 'Out' }, add: true });
+ok('write: add puts a new row with its ID and logs it', r.added && H.Pantry.v[2][0] === 'Eggs' && H.Pantry.v[2][2] === 'P-eggs' && lastLog(H)['Row ID'] === 'P-eggs', JSON.stringify(H.Pantry.v[2]));
+const adminBefore = JSON.stringify(H.Admin.v);
+r = call(CONN, { tool: 'write', workbook: 'Household', tab: 'Admin', id: 'H-water', set: { Visibility: 'Private' } });
+ok('Who sees: a private fact never goes on the shared Household sheet', r.error === 'refused' && JSON.stringify(H.Admin.v) === adminBefore, JSON.stringify(r));
+r = call(CONN, { tool: 'write', workbook: 'Private', tab: 'Journal', id: 'J-1', set: { Entry: 'rewritten' } });
+ok('Logs only grow: an existing log row is never changed', r.error === 'refused' && P.Journal.v[1][1] === 'A good day', JSON.stringify(r));
+ok('Logs only grow: a new log row can be added', call(CONN, { tool: 'write', workbook: 'Private', tab: 'Journal', id: 'J-2', set: { Date: today, Entry: 'Second' }, add: true }).added && P.Journal.v.length === 3);
+r = call(CONN, { tool: 'write', workbook: 'System', tab: 'Switches', id: 'Assistant connector', set: { 'On/Off': 'Off' } });
+ok('The connector cannot flip its own switch', !r.ok && books.SYS.Switches.v[1][1] === 'On', JSON.stringify(r));
+ok('The connector cannot write Keys', call(CONN, { tool: 'write', workbook: 'System', tab: 'Keys', id: 'x', set: { Who: 'me' }, add: true }).error === 'not on the map' && books.SYS.Keys.v.length === 4);
+// 4. log this
+r = call(CONN, { tool: 'log', kind: 'todo', text: 'Book the plumber', now: true });
+let a = H.Admin.v[H.Admin.v.length - 1];
+ok('log todo: lands on the shared list, logged as Connector', r.ok && a[0] === 'Book the plumber' && a[4] === 'Needs action' && lastLog(H).Run === 'Connector', JSON.stringify(r));
+r = call(CONN, { tool: 'log', kind: 'todo', text: "we're out of oat milk" });
+a = P.Tasks.v[P.Tasks.v.length - 1];
+ok('log todo: a statement is kept as a private Capture for the routine to file', r.ok && r.capture && a[1] === 'Capture' && a[8] === 'Private' && /^assistant connector/.test(a[6]), JSON.stringify(a));
+r = call(CONN, { tool: 'log', kind: 'done', id: 'H-paperwork' });
+ok('log done: closes it and ripples (Schedule block marked, waiting row unblocked)', r.ok && P.Tasks.v[1][4] === 'Done' && /\(done/.test(P.Schedule.v[1][2]) && H.Admin.v[1][4] === 'Needs action' && H.Admin.v[1][10] === '', JSON.stringify(r));
+ok('log: unknown kinds are refused with the list', call(CONN, { tool: 'log', kind: 'meal', text: 'x' }).error === 'unknown kind');
+ok('Unknown tools are refused with the four names', call(CONN, { tool: 'delete' }).tools.join() === 'map,read,write,log');
+ok('After connector calls, the app still logs Run App', (E.write_(E.member_({ parameter: { k: APP } }), { action: 'todo', text: 'Call the vet' }), lastLog(H).Run === 'App'));
+ok('A connector key shows on the app\'s Devices list so the owner can switch it off', (E.lifeRead(APP).access || []).some((x) => x.key === 'ChatGPT' && x.scope === 'connector'));
+
+const fails = res.filter((x) => x[0] === 'FAIL');
+res.forEach((x) => console.log(x.join(' | ')));
+console.log((fails.length ? 'CANARY FAIL: ' : 'CANARY OK: ') + (res.length - fails.length) + ' passed, ' + fails.length + ' failed' + (BOUND ? ' (bound mode)' : ''));
+process.exit(fails.length ? 1 : 0);
