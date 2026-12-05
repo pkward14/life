@@ -1,7 +1,7 @@
 /* tomten dev board: one view of both stacks (tomten = K- Backlog rows, Ragnar = B- rows), PK's Business and Life
    system to-dos, and Releases. Shared by the Ragnar app (Projects > tomten dev) and the Claude page of the same name,
    so the two can never disagree. It reads rows and stores nothing: every number is worked out from Backlog
-   (Status, Release ID, Target, Done on, Added on), Releases (Date, Result) and Tasks (Status, Due, Who does it,
+   (Status, Release ID, Target, Done on, Added on), Releases (Date, Result, Landed on) and Tasks (Status, Due, Who does it,
    Waiting on). Statuses come from System Lists > Backlog status; check C27 keeps the dates filled.
    Usage: TomtenDev.render(element, { backlog, releases, tasks, health, lists, today: 'YYYY-MM-DD', launch: 'YYYY-MM-DD' }) */
 (function () {
@@ -99,7 +99,7 @@
     const today = input.today, launch = input.launch || '2027-01-17';
     const relDate = {};
     const releases = (input.releases || []).filter((r) => /^R-\d+/.test(r['Release ID'] || '')).map((r) => {
-      const o = { id: r['Release ID'].trim(), date: dateOf(r.Date), what: r['What changed'] || '', result: r.Result || '' };
+      const o = { id: r['Release ID'].trim(), date: dateOf(r.Date), what: r['What changed'] || '', result: r.Result || '', landed: dateOf(r['Landed on']) };
       relDate[o.id] = o.date; return o;
     });
     const bad = [];
@@ -225,7 +225,8 @@
       else if (i.stage === 'doing') out.push({ t: short(i.idea), s: i.id + (i.added ? ' · open since ' + nice(i.added) : ''), p: 'In progress', o: 1 });
     }
     for (const r of M.releases) {
-      if (/live once|once pk|not yet|waits on|until pk/i.test(r.result)) out.push({ t: r.id + ' · ' + short(r.what, 80), s: 'Shipped ' + nice(r.date) + ' · ' + short(r.result, 90), p: 'Not landed', o: 1 });
+      // A release with 'Landed on' set has landed, whatever its Result text said when it was logged (B-053).
+      if (!r.landed && /live once|once pk|not yet|waits on|until pk/i.test(r.result)) out.push({ t: r.id + ' · ' + short(r.what, 80), s: 'Shipped ' + nice(r.date) + ' · ' + short(r.result, 90), p: 'Not landed', o: 1 });
     }
     return out.sort((a, b) => a.o - b.o);
   }
