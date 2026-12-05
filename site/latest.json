@@ -1,7 +1,7 @@
 {
- "version": "1.4.8",
+ "version": "1.4.9",
  "date": "2026-12-04",
  "app_build": 61,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Tick a weigh-in to-do and type the number; starters now come from tomten's own Shared Drive."
+ "summary": "Orders from any store keep your pantry current, read-only."
 }
