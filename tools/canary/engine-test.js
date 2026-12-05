@@ -149,6 +149,15 @@ ok('K-081 the dated to-do closes and the next one is added', wt.length === 2 && 
 ok('K-081 today\'s plan block is marked done', /\(done: Weigh-in\)/.test(P.Schedule.v[P.Schedule.v.length - 1][2]), P.Schedule.v[P.Schedule.v.length - 1][2]);
 ok('K-081 logged privately with before and after', P['Change log'].v.some((x) => x[2] === 'Rhythms' && /^Last done , next due /.test(x[7]) && x[9] === 'R-weighin'));
 ok('K-081 household key cannot tick a repeat', E.write_(sj, { action: 'rhythm', id: 'R-weighin' }) === 'bad request' && !('rhythms' in E.read_(sj)));
+// K-090: done early (before Next due) rolls past the one that was due; the dated to-do is never added twice
+P.Rhythms.v.push(['Plants', 'week on Sunday', '', '2099-01-03', '1', 'Alex', '', 'R-plants', 'Private']);
+P.Tasks.v.push(['Water the plants', 'Home', 'Alex', '2099-01-03', 'To do', '', '', 'PK-plants-2099-01-03', 'Private', 'You', '']);
+const r90 = String(E.write_(pk, { action: 'rhythm', id: 'R-plants' })), pr = P.Rhythms.v.find((x) => x[7] === 'R-plants');
+ok('K-090 a repeat done early moves Next due past the one that was due', /^ok /.test(r90) && pr[3] > '2099-01-03', r90 + ' ' + pr[3]);
+P.Tasks.v.push(['Water the plants', 'Home', 'Alex', '2099-01-11', 'To do', '', '', 'PK-plants-2099-01-11', 'Private', 'You', '']); // already there
+const n90 = P.Tasks.v.filter((x) => /^PK-plants-/.test(x[7]));
+E.write_(pk, { action: 'rhythm', id: 'R-plants' }); // moves to 01-11, which already has a to-do
+ok('K-090 the same dated to-do is never added twice', P.Tasks.v.filter((x) => /^PK-plants-/.test(x[7])).length === n90.length && new Set(P.Tasks.v.filter((x) => /^PK-plants-/.test(x[7])).map((x) => x[7])).size === P.Tasks.v.filter((x) => /^PK-plants-/.test(x[7])).length);
 // K-080 tap Low or Out on a Pantry item (RP-04)
 H.Pantry = new Sheet('Pantry', [['Item', 'Quantity', 'Unit', 'Bought', 'Use by', 'Status', 'Source'], ['Milk', '1', 'gal', '', '', 'In stock', 'Order Dec 1'], ['Eggs', '6', '', '', '', 'Low', '']]);
 const pl = E.write_(pk, { action: 'pantry', item: 'Milk', to: 'low' });
