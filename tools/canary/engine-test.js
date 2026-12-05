@@ -90,6 +90,8 @@ r = E.write_(pk, { action: 'done', id: 'H-paperwork' });
 const sched = P.Schedule.v[1][2];
 ok('K-050 closing a to-do marks today\'s matching Schedule block done', /\(done/.test(sched), sched);
 ok('Waiting-on row unblocked', H.Admin.v[1][4] === 'Needs action' && H.Admin.v[1][10] === '');
+{ const n0 = H['Change log'].v.length + P['Change log'].v.length; const r2 = E.write_(pk, { action: 'done', id: 'H-paperwork' });
+  ok('K-093 tapping Done on a to-do already Done is a no-op (no second Change log row)', r2 === 'ok' && H['Change log'].v.length + P['Change log'].v.length === n0, r2); }
 // K-053 / B-036 / D-018: a household key's note about a person is refused, never written to the shared list
 const sjCapture = E.write_(sj, { action: 'todo', text: 'weigh-in 148' });
 last = rowOf(H.Admin, H.Admin.v.length - 1);
