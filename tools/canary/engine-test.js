@@ -51,7 +51,7 @@ const ctx = {
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   Session: { getScriptTimeZone: () => 'UTC', getEffectiveUser: () => ({ getEmail: () => 'x@y' }) },
   Utilities: {
-    formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : i.slice(0, 16).replace('T', ' '); },
+    formatDate: (d, tz, f) => { const i = d.toISOString(); return f === 'yyyy-MM-dd' ? i.slice(0, 10) : f === 'HH:mm' ? (ctx.FAKE_HM || i.slice(11, 16)) : i.slice(0, 16).replace('T', ' '); },
     computeDigest: (a, s) => [...crypto.createHash('sha256').update(String(s)).digest()].map((b) => (b > 127 ? b - 256 : b)),
     getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, base64Decode: (s) => [...Buffer.from(s, 'base64')]
   },
@@ -117,7 +117,7 @@ ok('K-071 household key cannot switch', E.write_(sj, { action: 'switch', name: '
 ok('K-071 bad value refused', E.write_(pk, { action: 'switch', name: 'Morning brief', to: 'maybe' }) === 'bad request');
 E.write_(pk, { action: 'seen' }); E.write_(pk, { action: 'seen' }); E.write_(sj, { action: 'seen' });
 ok('B-022 one open row per owner device per day; household use never recorded', books.SYS['App opens'].v.length === 2 && books.SYS['App opens'].v[1][2] === 'PK phone', JSON.stringify(books.SYS['App opens'].v));
-ok('B-022 only the owner\'s app reports opens', /^newkey(,pantry)?(,undo)?$/.test((E.read_(sj).can || []).join()) && /^switch,seen,newkey(,rhythm)?(,pantry)?(,undo)?$/.test((E.read_(pk).can || []).join()));
+ok('B-022 only the owner\'s app reports opens', /^newkey(,pantry)?(,undo)?$/.test((E.read_(sj).can || []).join()) && /^switch,seen,newkey(,rhythm)?(,pantry)?(,undo)?(,block)?$/.test((E.read_(pk).can || []).join()));
 // seen_ name collision (found Dec 4): the read path must keep the access record and never crash on a wrong key
 const opensBefore = books.SYS['App opens'].v.length;
 let denied; try { denied = E.lifeRead('cccccccccccccccc'); } catch (err) { denied = 'threw ' + err.message; }
@@ -176,6 +176,45 @@ if (typeof E.write_ === 'function') {
   ok('K-085 a household key can\'t undo private changes, and keys are never undone', keyRow > 0 && E.write_(sj, { action: 'undo', log: 'P', row: rhRow }) === 'bad request' && /^refused: that change can't be undone/.test(E.write_(pk, { action: 'undo', log: 'H', row: keyRow })), 'keys log row ' + keyRow);
   const ch = E.read_(pk).changes || [];
   ok('K-085 the app gets recent changes with what is already undone', ch.length > 0 && ch.some((x) => x.row === milkRow && x.log === 'H' && x.undone) && ch.every((x) => x.tab !== 'Keys') && !(E.read_(sj).changes || []).some((x) => x.log === 'P'), JSON.stringify(ch.slice(0, 2)));
+}
+// K-082 move, snooze or skip a block in today's plan, then re-flow the rest of today (RP-08). Runs once the engine offers 'block'.
+if ((E.read_(pk).can || []).includes('block')) {
+  ctx.FAKE_HM = '08:50';
+  const S = new Sheet('Schedule', [['Date', 'Start', 'End', 'Block', 'Kind', 'What to do'],
+    [today, '09:00', '09:30', 'Admin time', 'Admin', ''], [today, '09:30', '10:30', 'Focus: tax folder', 'Focus', ''],
+    [today, '10:30', '11:00', 'Dentist', 'Fixed', ''], [today, '11:00', '11:30', 'Walk', 'Exercise', ''], [today, '12:00', '12:30', 'Lunch', 'Meal', ''],
+    [today, '23:00', '23:45', 'Read', 'Wind-down', '']]);
+  const keep = P.Schedule; P.Schedule = S;
+  const blk = (row, extra) => E.write_(pk, Object.assign({ action: 'block', row, date: today, start: S.v[row - 1][1], name: S.v[row - 1][3] }, extra));
+  ok('K-082 only full-access keys may change the plan', !(E.read_(sj).can || []).includes('block') && E.write_(sj, { action: 'block', row: 2, date: today, start: '09:00', do: 'skip' }) === 'bad request');
+  const r1 = blk(2, { do: 'later', minutes: 30 });
+  ok('K-082 30 min later moves the block and slides the next one past the fixed dentist', /^ok 3 moved$/.test(r1) && S.v[1][1] === '09:30' && S.v[1][2] === '10:00' && /\(was 09:00\)$/.test(S.v[1][3]) && S.v[2][1] === '11:00' && S.v[2][2] === '12:00', r1 + ' ' + S.v.slice(1, 4).map((x) => x.join('/')).join(' ; '));
+  ok('K-082 fixed and meal blocks never move; the walk slides only as far as it must', S.v[3][1] === '10:30' && S.v[5][1] === '12:00' && S.v[4][1] === '12:30' && S.v[4][2] === '13:00', S.v.slice(3, 6).map((x) => x.join('/')).join(' ; '));
+  ok('K-082 each change is logged privately with Start before and after', P['Change log'].v.some((x) => x[2] === 'Schedule' && x[7] === '09:00' && x[8] === '09:30' && x[9] === 'Schedule row 2') && P['Change log'].v.some((x) => x[2] === 'Schedule' && x[7] === '09:30' && x[8] === '11:00'));
+  ok('K-082 a fixed block cannot be moved from the app', /^refused: that one is at a fixed time/.test(blk(4, { do: 'later', minutes: 15 })) && S.v[3][1] === '10:30');
+  ok('K-082 a stale tap is refused (the plan changed since)', /^refused: the plan changed since/.test(E.write_(pk, { action: 'block', row: 3, date: today, start: '09:30', name: 'Focus', do: 'later', minutes: 15 })));
+  ok('K-082 moving into the past is refused', /^refused: that time has already passed/.test(blk(5, { do: 'move', to: '08:00' })));
+  const r2 = blk(7, { do: 'move', to: '23:30' });
+  ok('K-082 a block with no room left today is marked, never dropped', /no time today/.test(r2) && S.v[6][1] === '23:00' && /\(no time today\)$/.test(S.v[6][3]), r2 + ' ' + S.v[6].join('/'));
+  const r3 = blk(5, { do: 'skip' });
+  ok('K-082 skip marks the block skipped and it cannot be moved after', r3 === 'ok skipped' && /\(skipped\)$/.test(S.v[4][3]) && /^refused: that block is already done or skipped/.test(blk(5, { do: 'later', minutes: 15 })), r3);
+  P.Schedule = keep; ctx.FAKE_HM = '';
+} else res.push(['SKIP', 'K-082 block re-flow (this engine does not offer it yet)', '']);
+// K-088 read cache: a real in-memory script cache for these tests only
+if (/READ_CACHE_SECONDS/.test(src)) {
+  const store = new Map(), real = ctx.CacheService;
+  ctx.CacheService = { getScriptCache: () => ({ get: (k) => (store.has(k) ? store.get(k) : null), put: (k, v) => store.set(k, String(v)), putAll: (o) => Object.keys(o).forEach((k) => store.set(k, String(o[k]))), getAll: (ks) => { const o = {}; ks.forEach((k) => { if (store.has(k)) o[k] = store.get(k); }); return o; }, remove: (k) => store.delete(k), removeAll: (ks) => ks.forEach((k) => store.delete(k)) }) };
+  const pkm = pk, sjm = sj;
+  const strip = (o) => { const c = JSON.parse(JSON.stringify(o)); delete c.at; return c; };
+  const a1 = strip(E.read_(pkm)), stored = [...store.keys()].filter((k) => /^read:/.test(k)).length;
+  const a2 = strip(E.read_(pkm));
+  ok('K-088 a cached read equals the fresh read', stored > 0 && JSON.stringify(a1) === JSON.stringify(a2), stored + ' cache entries');
+  const h = strip(E.read_(sjm));
+  ok('K-088 a household key never gets the full read from the cache', JSON.stringify(h) !== JSON.stringify(a1) && !('access' in h));
+  E.write_(pkm, { action: 'todo', text: 'Cache test to-do', private: true });
+  const a3 = E.read_(pkm);
+  ok('K-088 a write through the engine shows on the next read', JSON.stringify(a3.admin || []).indexOf('Cache test to-do') !== -1);
+  ctx.CacheService = real;
 }
 console.log('KIT_APP_BUILD', E.KIT_APP_BUILD);
 res.forEach((x) => console.log(x.join(' | ')));

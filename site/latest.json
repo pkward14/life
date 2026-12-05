@@ -1,7 +1,7 @@
 {
- "version": "1.4.4",
+ "version": "1.4.5",
  "date": "2026-12-04",
- "app_build": 53,
+ "app_build": 57,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Undo in the app, pantry and repeat taps, and update tomten by just asking your Claude."
+ "summary": "Move, push back or skip the block you're in, a much faster app, and two new switches: engine upkeep and the assistant connector preview."
 }

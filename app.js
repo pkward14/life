@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '56'; // bump with version.txt on every release
+  const BUILD = '57'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -285,6 +285,27 @@
   const partOfDay = (d) => { const h = d.getHours(); return h < 4 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'day' : 'evening'; };
   const GREET = { night: 'Late night', morning: 'Good morning', day: 'Good afternoon', evening: 'Good evening' };
 
+  // K-082: move, snooze or skip the block you're in (or the next one); the engine re-flows the rest of today around
+  // fixed times and meals (RP-08). Shown only when the engine offers it, today, and never for fixed times.
+  function blockActions(r) {
+    const can = (data.can || []).includes('block');
+    if (!can || !r._row || r.Date !== todayIso() || /fixed|calendar|appointment|meeting|event|travel|meal|food|lunch|dinner|breakfast/i.test(r.Kind || '')) return null;
+    const name = String(r.Block || r['What to do'] || '');
+    const send = async (b, extra, busy) => { const label = b.textContent; b.disabled = true; b.textContent = busy;
+      try { const res = String(await post(Object.assign({ action: 'block', row: r._row, date: r.Date, start: r.Start, name: name }, extra)));
+        if (/no time today/.test(res)) alertBanner('Something no longer fits today; your Claude will carry it to tomorrow.');
+        load(true); }
+      catch (e) { b.disabled = false; b.textContent = label; b.dataset.armed = ''; alertBanner(String(e.message).replace(/^refused: /, 'Not changed: ')); } };
+    const later = el('button', { class: 'btn small', type: 'button', text: '15 min later', 'aria-label': 'Push ' + name + ' 15 minutes later' });
+    later.addEventListener('click', () => send(later, { do: 'later', minutes: 15 }, 'Moving…'));
+    const when = el('input', { type: 'time', step: '300', 'aria-label': 'New start time for ' + name, value: (() => { const n = mins(r.Start); return n == null ? '' : String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); })() });
+    const go = el('button', { class: 'btn small', type: 'button', text: 'Move', 'aria-label': 'Move ' + name + ' to the time chosen' });
+    go.addEventListener('click', () => { if (!when.value) { when.focus(); return; } send(go, { do: 'move', to: when.value }, 'Moving…'); });
+    const skip = el('button', { class: 'btn small ghost', type: 'button', text: 'Skip', 'aria-label': 'Skip ' + name + ' today' });
+    skip.addEventListener('click', () => { if (skip.dataset.armed !== '1') { skip.dataset.armed = '1'; skip.textContent = 'Tap again to skip'; return; } send(skip, { do: 'skip' }, 'Skipping…'); });
+    return el('div', { class: 'block-acts', role: 'group', 'aria-label': 'Change this block' }, later, el('span', { class: 'move' }, when, go), skip);
+  }
+
   function renderToday() {
     const d = new Date(), part = partOfDay(d), now = d.getHours() * 60 + d.getMinutes();
     const t = todayIso(), tm = addDays(t, 1);
@@ -364,6 +385,7 @@
           const [b, d] = lead['What to do'] || how.length ? disclose('hero:' + lead.Date + lead.Start, 'Details', body, 'more') : [null, null];
           return [el('p', { class: 'when' }, span(lead), b), d]; })() : []),
         lead && safeUrl(lead.Link) ? el('p', null, el('a', { class: 'btn small', href: safeUrl(lead.Link), target: '_blank', rel: 'noopener', text: 'Open' })) : null,
+        lead ? blockActions(lead) : null,
         after.length ? el('ul', { class: 'list plan then' }, ...after.map((r, i) => el('li', null, el('span', { class: 't', text: r.Start }), el('span', { class: 'grow' }, el('span', { class: 'lbl', text: i ? 'Later' : 'Then' }), bName(r))))) : null,
         sched.length ? el('div', { class: 'prog', role: 'img', 'aria-label': pastN + ' of ' + sched.length + ' blocks done' }, ...sched.map((r, i) => el('i', { class: i < pastN ? 'on' : null }))) : null].filter(Boolean));
     }
