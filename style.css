@@ -242,3 +242,7 @@ details.rules .list { margin-top: 6px; }
 .block-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .block-acts .move { display: inline-flex; gap: 6px; align-items: center; }
 .block-acts input[type="time"] { font: inherit; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-height: 36px; }
+
+/* K-083: weigh-in box on the Repeats card */
+.weigh { display: inline-flex; gap: 6px; align-items: center; }
+.weigh input.num { width: 5.5em; font: inherit; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); min-height: 36px; }

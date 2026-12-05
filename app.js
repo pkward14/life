@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '57'; // bump with version.txt on every release
+  const BUILD = '58'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -457,11 +457,21 @@
     const t = todayIso();
     const sec = (s) => rows.filter((r) => String(r.Section || '').toLowerCase() === s);
     const meds = sec('medication').filter((r) => /active|to buy/i.test(r.Status || ''));
-    const dated = rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r['Next date'] || '') && r['Next date'] >= t && !/done|stopped|past/i.test(r.Status || ''))
+    const appt = (r) => String(r.Section || '').toLowerCase() === 'appointment';
+    const dated = rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r['Next date'] || '') && (r['Next date'] >= t || (appt(r) && /booked/i.test(r.Status || ''))) && !/done|stopped|past/i.test(r.Status || ''))
       .sort((a, b) => a['Next date'].localeCompare(b['Next date'])).slice(0, 4);
     const issues = sec('issue').filter((r) => !/resolved/i.test(r.Status || ''));
     const short = (s) => String(s).replace(/\s*\(.*?\)/g, '').trim();
-    const line = (r, right, cls) => el('li', null, el('span', { class: 'grow' }, short(r.Item)), right ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: right }) : null);
+    // K-086: an appointment whose day has come gets Done (any key at home: the Yeats tab is shared)
+    const canY = (data.can || []).includes('yeats');
+    const doneBtn = (r) => { if (!canY || !appt(r) || r['Next date'] > t) return null;
+      const b = el('button', { class: 'btn small ghost', type: 'button', text: 'Done', 'aria-label': 'Done: ' + short(r.Item) });
+      b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Saving…';
+        try { const res = String(await post({ action: 'yeats', item: r.Item, to: 'Done' })); if (/^refused/.test(res)) throw new Error(res.replace(/^refused: /, ''));
+          r.Status = 'Done'; renderYeats(); load(true); }
+        catch (e) { b.disabled = false; b.textContent = 'Done'; alertBanner('That didn’t save: ' + e.message); } });
+      return b; };
+    const line = (r, right, cls) => el('li', null, el('span', { class: 'grow' }, short(r.Item)), right ? el('span', { class: 'pill' + (cls ? ' ' + cls : ''), text: right }) : null, doneBtn(r));
     const group = (label, items) => items.length ? [el('p', { class: 'kick pantry-k', text: label }), el('ul', { class: 'list' }, ...items)] : [];
     put('home-yeats', ...[].concat(
       group('Coming up', dated.map((r) => line(r, nice(r['Next date']), r['Next date'] <= addDays(t, 3) ? 'warn' : ''))),
@@ -522,6 +532,16 @@
       .sort((x, y) => String(x['Next due']).localeCompare(String(y['Next due'])));
     $('home-repeats-card').hidden = !reps.length;
     fill('home-repeats', reps.map((r) => { const due = String(r['Next due']).slice(0, 10), late = due < rt;
+      // K-083: the weigh-in repeat takes the number itself (Weigh-ins, Measurements, repeat moved on) when the engine offers it
+      if (r.ID === 'R-weighin' && (data.can || []).includes('weighin')) {
+        const inp = el('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '80', max: '400', class: 'num', placeholder: 'lb', 'aria-label': 'Weight in pounds' });
+        const save = el('button', { class: 'btn small', type: 'button', text: 'Save', 'aria-label': 'Save weigh-in' });
+        save.addEventListener('click', async () => { const w = Number(inp.value); if (!(w >= 80 && w <= 400)) { inp.focus(); return; }
+          save.disabled = true; save.textContent = 'Saving…';
+          try { const res = String(await post({ action: 'weighin', weight: w })); if (/^refused/.test(res)) throw new Error(res.replace(/^refused: /, ''));
+            r['Last done'] = rt; r['Next due'] = res.split(' ')[1] || r['Next due']; render(); load(true); }
+          catch (e) { save.disabled = false; save.textContent = 'Save'; alertBanner('That didn’t save: ' + e.message); } });
+        return el('li', null, el('span', { class: 'grow' }, r.Item), el('span', { class: 'weigh' }, inp, save)); }
       const b = canR ? el('button', { class: 'btn small', type: 'button', text: 'Done', 'aria-label': 'Done: ' + r.Item }) : null;
       if (b) b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Saving…';
         try { const nx = String(await post({ action: 'rhythm', id: r.ID })).split(' ')[1]; r['Next due'] = nx || r['Next due']; r['Last done'] = rt; render(); load(true); }
