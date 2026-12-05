@@ -1,7 +1,7 @@
 {
- "version": "1.4.6",
+ "version": "1.4.7",
  "date": "2026-12-04",
  "app_build": 59,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Token efficiency charts on the System screen, and a fix for repeats ticked early."
+ "summary": "Starter sheets now come from tomten's own Shared Drive. No app change."
 }
