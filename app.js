@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const POLL_MS = 60 * 1000;
-  const BUILD = '59'; // bump with version.txt on every release
+  const BUILD = '60'; // bump with version.txt on every release
   // Hosted mode: the owner's own engine serves this page (Apps Script HtmlService) and injects
   // window.LIFE_HOSTED = { key, kit }. Data then goes through google.script.run, there is no version
   // check (the page only changes when the owner says "update tomten"), and nothing loads from anyone else's site.
@@ -259,11 +259,29 @@
     const due = r.Due || '';
     const late = due && due < t;
     const tick = el('button', { class: 'tick', type: 'button', 'aria-label': 'Done: ' + r.Item, disabled: r.ID && !r._from ? null : true, title: r._from ? r._from + '’s item: they close it in their system' : r.ID ? 'Mark done' : 'No ID yet; close it in Claude' });
+    // A weigh-in to-do takes the number itself (build 60): the tick opens a lb box and posts weighin, which writes
+    // Weigh-ins and Measurements, moves the repeat on, closes this to-do and adds the next one.
+    const weighTodo = /^PK-weighin-/.test(String(r.ID || '')) && !r._from && (data.can || []).includes('weighin');
+    let weighBox = null;
     tick.addEventListener('click', async () => {
+      if (weighTodo) {
+        if (weighBox) { weighBox.querySelector('input').focus(); return; }
+        const inp = el('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: '80', max: '400', class: 'num', placeholder: 'lb', 'aria-label': 'Weight in pounds' });
+        const save = el('button', { class: 'btn small', type: 'button', text: 'Save', 'aria-label': 'Save weigh-in' });
+        save.addEventListener('click', async () => { const w = Number(inp.value); if (!(w >= 80 && w <= 400)) { inp.focus(); return; }
+          save.disabled = true; save.textContent = 'Saving…';
+          try { const res = String(await post({ action: 'weighin', weight: w })); if (/^refused/.test(res)) throw new Error(res.replace(/^refused: /, ''));
+            r.Status = 'Done'; render(); load(true); }
+          catch (e) { save.disabled = false; save.textContent = 'Save'; alertBanner('That didn’t save: ' + e.message); } });
+        weighBox = el('span', { class: 'weigh' }, inp, save);
+        tick.parentNode.appendChild(weighBox); inp.focus();
+        return;
+      }
       tick.disabled = true;
       try { await post({ action: 'done', id: r.ID }); r.Status = 'Done'; render(); load(true); }
       catch (e) { tick.disabled = false; alertBanner('That didn’t save: ' + e.message); }
     });
+    if (weighTodo) tick.setAttribute('aria-label', 'Enter weight: ' + r.Item);
     // who does it: Claude can do it, Claude can start it (you finish), or only you
     const who = String(r['Who does it'] || '').trim().toLowerCase();
     const byClaude = !householdOnly() && !r._from && (who === 'claude' || who === 'claude starts');
