@@ -640,7 +640,7 @@
   function bookState(r) { const s = String(r.Status || '').trim(); if (/rewrite later|parked/i.test(s)) return 'Parked'; if (/^open/i.test(s) || s === '') return 'Open'; return 'Settled'; }
   function renderDev() {
     if (!has('dev')) return;
-    window.TomtenDev.render($('dev-board'), { backlog: data.backlog || [], releases: data.releases || [], tasks: data.admin || [], today: todayIso(), next: yourNext(data.admin || []), row: (x) => nextRow(x, false), checked: checkedAt() });
+    window.TomtenDev.render($('dev-board'), { backlog: data.backlog || [], releases: data.releases || [], tasks: data.admin || [], health: data.health || [], lists: data.lists || [], today: todayIso(), next: yourNext(data.admin || []), row: (x) => nextRow(x, false), checked: checkedAt() });
   }
   function renderBook() {
     const rows = (data.book || []).filter((r) => r['#'] || r['As written'] || r.Item);

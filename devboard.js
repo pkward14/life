@@ -3,7 +3,7 @@
    so the two can never disagree. It reads rows and stores nothing: every number is worked out from Backlog
    (Status, Release ID, Target, Done on, Added on), Releases (Date, Result) and Tasks (Status, Due, Who does it,
    Waiting on). Statuses come from System Lists > Backlog status; check C27 keeps the dates filled.
-   Usage: TomtenDev.render(element, { backlog, releases, tasks, today: 'YYYY-MM-DD', launch: 'YYYY-MM-DD' }) */
+   Usage: TomtenDev.render(element, { backlog, releases, tasks, health, lists, today: 'YYYY-MM-DD', launch: 'YYYY-MM-DD' }) */
 (function () {
   'use strict';
   const CSS = `
@@ -53,6 +53,11 @@
 .tdv details:first-of-type{border-top:0}
 .tdv summary{cursor:pointer;font-weight:600;padding:4px 0;min-height:32px}
 .tdv-ok{color:var(--ok)}
+.tdv-dial{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center}
+.tdv-dial svg{width:120px;height:auto;display:block}
+.tdv-dial .v{font-family:var(--serif);font-weight:600;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.tdv-dial .t{font-size:13px;color:var(--muted);margin-top:4px}
+.tdv-dial .up{color:var(--ok);font-weight:600}.tdv-dial .down{color:var(--bad);font-weight:600}
 @media(max-width:600px){.tdv-tlrow{grid-template-columns:minmax(0,1fr)}.tdv-big{font-size:34px}}
 `;
   // Stages, in the order work moves through them. Colours come from the host's tokens.
@@ -225,6 +230,32 @@
     return out.sort((a, b) => a.o - b.o);
   }
 
+  // Token efficiency dial (K-089, B-055): one number out of 100 against its target. The number is the latest Health row
+  // for "I20 Token efficiency" (the Nightly routine copies it from Indicators, which works it out from the Usage tab:
+  // 100 when a useful write costs 2K tokens or less). The target comes from the Lists row's Target text, so moving the
+  // target is one cell. Nothing here is estimated: no Health row yet means the card says so.
+  function dial(input) {
+    const rows = (input.health || []).filter((h) => h.Indicator === 'I20 Token efficiency' && h.Value !== '' && !isNaN(Number(h.Value))).sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
+    const last = rows[rows.length - 1];
+    const list = (input.lists || []).find((r) => r.List === 'Indicator' && r.Value === 'I20 Token efficiency');
+    const target = list && String(list.Target || '').match(/\d+/) ? Number(String(list.Target).match(/\d+/)[0]) : 80;
+    const v = last ? Math.max(0, Math.min(100, Math.round(Number(last.Value)))) : null;
+    const ns = 'http://www.w3.org/2000/svg', s = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+    const pos = (x, r) => { const a = Math.PI * (1 - x / 100); return [60 + r * Math.cos(a), 64 - r * Math.sin(a)]; };
+    const svg = s('svg', { viewBox: '0 0 120 70', role: 'img', 'aria-label': v == null ? 'Token efficiency: no data yet' : 'Token efficiency ' + v + ' of 100, target ' + target });
+    svg.append(s('path', { d: 'M12 64 A48 48 0 0 1 108 64', fill: 'none', stroke: 'var(--tint)', 'stroke-width': 10, 'stroke-linecap': 'round' }));
+    if (v != null) svg.append(s('path', { d: 'M12 64 A48 48 0 0 1 108 64', fill: 'none', stroke: v >= target ? 'var(--ok)' : 'var(--warn)', 'stroke-width': 10, 'stroke-linecap': 'round', pathLength: 100, 'stroke-dasharray': v + ' 100' }));
+    const ti = pos(target, 41), to = pos(target, 55);
+    svg.append(s('line', { x1: ti[0], y1: ti[1], x2: to[0], y2: to[1], stroke: 'var(--fg)', 'stroke-width': 2, 'stroke-linecap': 'round' }));
+    if (v != null) { const d = pos(v, 48); svg.append(s('circle', { cx: d[0], cy: d[1], r: 4.5, fill: 'var(--accent)' })); }
+    const diff = v == null ? null : v - target;
+    return el('div', { class: 'tdv-card' }, el('h3', { text: 'Token efficiency' }),
+      el('div', { class: 'tdv-dial' }, svg,
+        el('div', null, el('div', { class: 'v', text: v == null ? '—' : String(v) }),
+          el('div', { class: 't' }, v == null ? 'No Usage rows yet. Fills after the first Nightly run.'
+            : [el('span', { class: diff >= 0 ? 'up' : 'down', text: (diff >= 0 ? '▲ ' + diff + ' above' : '▼ ' + (-diff) + ' below') }), ' target ' + target + ' · ' + nice(dateOf(last.Date))]))));
+  }
+
   function timeline(M, list) {
     const dated = list.filter((i) => i.target).sort((a, b) => a.target.localeCompare(b.target));
     if (!dated.length) return el('p', { class: 'tdv-sub', text: 'No targets set.' });
@@ -269,6 +300,7 @@
       root.replaceChildren(el('div', { class: 'tdv' },
         el('p', { class: 'tdv-head', text: head }),
         seg,
+        dial(input),
         el('div', { class: 'tdv-two' }, view !== 'Ragnar' ? stackCard(M, 'tomten', tom) : null, view !== 'tomten' ? stackCard(M, 'Ragnar', rag) : null),
         el('div', { class: 'tdv-two' },
           // B-049: the app's own ranked list (same order as Today and Home), with tick and Not now; falls back to the old list
