@@ -13,6 +13,8 @@
 .tdv-seg button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .tdv-head{font-family:var(--serif);font-weight:600;font-size:clamp(22px,4.4vw,28px);line-height:1.2;letter-spacing:-.01em;margin:0}
 .tdv-sub{color:var(--muted);font-size:14px;margin:0}
+.tdv-mode{margin:4px 0 8px;padding:6px 10px;border-radius:10px;background:var(--tint)}
+.tdv-mode.manual{color:var(--fg);border-left:3px solid var(--accent)}
 .tdv-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
 .tdv-card h3{font-size:13px;color:var(--muted);font-weight:600;margin:0 0 10px}
 .tdv-claude summary{cursor:pointer;list-style:none;padding:0;margin:0;min-height:0}.tdv-claude summary::-webkit-details-marker{display:none}.tdv-claude summary h3{display:inline;margin:0}.tdv-claude[open] summary{margin-bottom:10px}.tdv-claude summary::before{content:'▸ ';color:var(--muted)}.tdv-claude[open] summary::before{content:'▾ '}
@@ -257,6 +259,18 @@
             : [el('span', { class: diff >= 0 ? 'up' : 'down', text: (diff >= 0 ? '▲ ' + diff + ' above' : '▼ ' + (-diff) + ' below') }), ' target ' + target + ' · ' + nice(dateOf(last.Date))]))));
   }
 
+  // B-056: Manual (PK live in a chat; scheduled tasks wait) or Automatic, from Switches 'Manual mode' and unexpired Live rows 'Manual: ...'
+  function modeLine(input) {
+    const sw = (input.switches || []).find((r) => /^manual mode$/i.test(String(r.Switch || '').trim()));
+    if (!sw) return null;
+    const when = (x) => { const t = String(x || '').trim(); let d = /^\d{4}-\d{2}-\d{2}/.test(t) ? new Date(t.replace(' ', 'T')) : new Date(t); return isNaN(d) ? null : d; };
+    const now = new Date();
+    const live = (input.live || []).filter((r) => /^manual:/i.test(String(r.Who || '').trim())).map((r) => when(r.Expires)).filter((d) => d && d > now).sort((a, b) => b - a);
+    const on = /^on$/i.test(String(sw['On/Off'] || '').trim()) && live.length > 0;
+    const until = on ? live[0].toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    return el('p', { class: 'tdv-sub tdv-mode ' + (on ? 'manual' : 'auto'), text: on ? 'Manual until ' + until + ': you\u2019re working live, scheduled tasks are waiting.' : 'Automatic: scheduled tasks are running the backlog.' });
+  }
+
   function timeline(M, list) {
     const dated = list.filter((i) => i.target).sort((a, b) => a.target.localeCompare(b.target));
     if (!dated.length) return el('p', { class: 'tdv-sub', text: 'No targets set.' });
@@ -300,6 +314,7 @@
         : null;
       root.replaceChildren(el('div', { class: 'tdv' },
         el('p', { class: 'tdv-head', text: head }),
+        modeLine(input),
         seg,
         dial(input),
         el('div', { class: 'tdv-two' }, view !== 'Ragnar' ? stackCard(M, 'tomten', tom) : null, view !== 'tomten' ? stackCard(M, 'Ragnar', rag) : null),
