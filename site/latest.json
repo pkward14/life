@@ -1,7 +1,7 @@
 {
- "version": "1.4.7",
+ "version": "1.4.8",
  "date": "2026-12-04",
- "app_build": 59,
+ "app_build": 61,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Starter sheets now come from tomten's own Shared Drive. No app change."
+ "summary": "Tick a weigh-in to-do and type the number; starters now come from tomten's own Shared Drive."
 }
