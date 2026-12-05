@@ -255,7 +255,7 @@
     return el('div', { class: 'tdv-card' }, el('h3', { text: 'Token efficiency' }),
       el('div', { class: 'tdv-dial' }, svg,
         el('div', null, el('div', { class: 'v', text: v == null ? '—' : String(v) }),
-          el('div', { class: 't' }, v == null ? 'No Usage rows yet. Fills after the first Nightly run.'
+          el('div', { class: 't' }, v == null ? 'Calibrating: fills tomorrow from today\'s Usage rows.'
             : [el('span', { class: diff >= 0 ? 'up' : 'down', text: (diff >= 0 ? '▲ ' + diff + ' above' : '▼ ' + (-diff) + ' below') }), ' target ' + target + ' · ' + nice(dateOf(last.Date))]))));
   }
 
