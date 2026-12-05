@@ -22,6 +22,11 @@ for tag in ('style.css', 'app.js'):
   if not a or not b or a.group(1) != b.group(1): bad.append(f'{tag} ?v tag differs between index.html and sw.js')
 kv = re.search(r"const KIT_VERSION = '([\d.]+)'", gs).group(1)
 if latest['version'] != kv: bad.append(f"latest.json version is {latest['version']}, kit is {kv}")
+# K-094: a release on 1.4.0 or later promises updates by chat; without update_url and update_sha256 the kit falls back
+# to the browser once. A warning, not a failure, until the first signed update is published (A-tomten-update-host).
+def _vt(x): return tuple(int(n) for n in str(x).split('.')[:3])
+if _vt(latest['version']) >= (1, 4, 0) and not (latest.get('update_url') and latest.get('update_sha256')):
+  print(f"WARN: latest.json {latest['version']} has no update_url/update_sha256: owners on 1.4.0+ get the browser update until the first signed release")
 print('\n'.join(bad) if bad else '')
 print(('CANARY FAIL: ' if bad else 'CANARY OK: ') + f'app build {v}, kit {kv}')
 sys.exit(1 if bad else 0)

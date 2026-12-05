@@ -1,7 +1,7 @@
 {
- "version": "1.4.9",
- "date": "2026-12-04",
+ "version": "1.4.10",
+ "date": "2026-12-05",
  "app_build": 61,
  "changelog": "https://pkward14.github.io/tomten/site/changelog.html",
- "summary": "Orders from any store keep your pantry current, read-only."
+ "summary": "Update tomten always has a way through before the first signed update."
 }
